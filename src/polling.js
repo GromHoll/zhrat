@@ -1,7 +1,7 @@
 const UPDATE_BATCH_SIZE = 20;
-const TICK_WORK_BUDGET_MS = 25_000;
-const OFFSET_RESET_MS = 6 * 86_400_000;
-const PROCESSED_RETENTION_MS = 2 * 86_400_000;
+const TICK_WORK_BUDGET_MS = 25000;
+const OFFSET_RESET_MS = 6 * 86400000;
+const PROCESSED_RETENTION_MS = 2 * 86400000;
 
 function advanceOffset(properties, updateId, now) {
   properties.setProperties({ lastUpdateOffset: String(updateId + 1), lastUpdateAt: String(now) });
@@ -25,7 +25,7 @@ function handleIncoming(store, properties, dependencies, update) {
   const userId = privateIdentity(message);
   const now = dependencies.now();
   if (!dependencies.allowed.has(userId) || typeof message.text !== 'string' ||
-      !Number.isSafeInteger(message.date) || message.date < 1 || message.date * 1000 > now + 60_000) {
+      !Number.isSafeInteger(message.date) || message.date < 1 || message.date * 1000 > now + 60000) {
     advanceOffset(properties, id, now);
     return;
   }
@@ -78,7 +78,7 @@ function pollingTick(store, properties, dependencies) {
     return 'backoff';
   }
   if (!Array.isArray(batch)) throw new Error('invalid_updates_response');
-  const valid = batch.filter(update => Number.isSafeInteger(update?.update_id) && update.update_id > 0);
+  const valid = batch.filter(update => update && Number.isSafeInteger(update.update_id) && update.update_id > 0);
   if (batch.length !== valid.length) dependencies.log('invalid_update_id');
   const updates = valid.sort((a, b) => a.update_id - b.update_id);
   let handled = 0;
@@ -102,7 +102,7 @@ function pollingTick(store, properties, dependencies) {
   const nextPrune = Number(properties.getProperty('nextProcessedPrune'));
   if (started >= nextPrune) {
     const more = store.pruneProcessed(started - PROCESSED_RETENTION_MS, 200);
-    properties.setProperty('nextProcessedPrune', String(started + (more ? 60_000 : DAY_MS)));
+    properties.setProperty('nextProcessedPrune', String(started + (more ? 60000 : DAY_MS)));
   }
   return 'ok';
 }

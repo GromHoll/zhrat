@@ -1,4 +1,4 @@
-const DIALOG_TTL_MS = 15 * 60_000;
+const DIALOG_TTL_MS = 15 * 60000;
 const PAGE_SIZE = 5;
 const MAX_COMMENT = 500;
 const HELP = [
@@ -26,7 +26,8 @@ function localTime(time, context, pattern = 'dd.MM.yyyy HH:mm') {
 }
 
 function displayName(users, id) {
-  return users.find(user => user.telegram_user_id === id)?.display_name || 'Родитель';
+  const user = users.find(user => user.telegram_user_id === id);
+  return user && user.display_name ? user.display_name : 'Родитель';
 }
 
 function minutesText(minutes) {
@@ -106,8 +107,9 @@ function settingsText(settings, user) {
 }
 
 function privateIdentity(message) {
-  const id = message?.from?.id;
-  if (message?.chat?.type !== 'private' || !Number.isSafeInteger(id) ||
+  if (!message || !message.chat || !message.from) return null;
+  const id = message.from.id;
+  if (message.chat.type !== 'private' || !Number.isSafeInteger(id) ||
       id <= 0 || message.chat.id !== id || message.from.is_bot) return null;
   return String(id);
 }
@@ -123,7 +125,7 @@ function parseFeed(args, context) {
   if (!match) return null;
   const volume = positiveInteger(match[1]);
   const time = match[2] ? parseLocalTime(match[2], context.settings.zone, context.format) : context.messageDate;
-  const comment = (match[3] ?? '').trim();
+  const comment = (match[3] || '').trim();
   if (!volume || time === null || time < 0 || time > context.messageDate || comment.length > MAX_COMMENT) return null;
   return { volume, time, comment };
 }
@@ -138,9 +140,10 @@ function handleMessage(store, update, userId, dependencies) {
   const chatId = String(message.chat.id);
   const input = message.text.trim();
   const command = /^(\/[a-z0-9_]+)(?:@([A-Za-z0-9_]+))?(?:\s+([\s\S]+))?$/i.exec(input);
-  if (command?.[2] && command[2].toLowerCase() !== dependencies.botName?.toLowerCase()) return [];
-  const key = command?.[1].toLowerCase() ?? input;
-  const args = command?.[3]?.trim() ?? '';
+  const botName = (dependencies.botName || '').toLowerCase();
+  if (command && command[2] && command[2].toLowerCase() !== botName) return [];
+  const key = command ? command[1].toLowerCase() : input;
+  const args = command && command[3] ? command[3].trim() : '';
   let user = store.list('Users').find(row => row.telegram_user_id === userId);
   const reply = (text, withKeyboard = false) => [{
     type: 'text', chatId, text, ...(withKeyboard ? { keyboard: keyboard(context.settings) } : {})
@@ -153,9 +156,9 @@ function handleMessage(store, update, userId, dependencies) {
   if (key === '/start') {
     user = {
       telegram_user_id: userId, chat_id: chatId, display_name: telegramName(message.from),
-      notifications_enabled: user?.notifications_enabled ?? true,
-      partner_updates_enabled: user?.partner_updates_enabled ?? false,
-      created_at_utc: user?.created_at_utc ?? iso(now)
+      notifications_enabled: user ? user.notifications_enabled : true,
+      partner_updates_enabled: user ? user.partner_updates_enabled : false,
+      created_at_utc: user ? user.created_at_utc : iso(now)
     };
     store.put('Users', user);
     clear();
@@ -227,7 +230,7 @@ function handleMessage(store, update, userId, dependencies) {
     const { settings } = context;
     const latest = liveFeedings(store)[0];
     const due = dueTime(latest, settings);
-    const delivery = store.list('ReminderDeliveries').some(row => row.feeding_id === latest?.id &&
+    const delivery = latest && store.list('ReminderDeliveries').some(row => row.feeding_id === latest.id &&
       row.revision === revision && row.recipient_id === userId &&
       ['sent', 'uncertain', 'sending'].includes(row.status));
     if (!latest || settings.schedule.revision !== revision || due > now || !delivery) {
@@ -245,11 +248,11 @@ function handleMessage(store, update, userId, dependencies) {
     return reply(localTime(Date.parse(row.fed_at_utc), context) + ' · ' + row.volume_ml + ' мл\n' +
       'Изменить /edit_volume · /edit_time · /edit_comment\nУдалить /delete · Отмена /cancel');
   }
-  if (dialog?.kind === 'volume' && !command) {
+  if (dialog && dialog.kind === 'volume' && !command) {
     const volume = positiveInteger(input);
     return volume ? record({ volume, time: context.messageDate }) : reply('Введите целое число больше нуля.');
   }
-  if (dialog?.id) {
+  if (dialog && dialog.id) {
     const result = respondToEdit(store, context, dialog, key, input, select, clear, reply, refreshedHome);
     if (result) return result;
   }
@@ -265,7 +268,7 @@ function updateSettings(store, context, user, key, args, reply) {
     case '/snooze_minutes':
       name = key === '/interval' ? 'interval' : 'snooze';
       value = positiveInteger(args);
-      if (!value || value > 10_080) return reply('Введите от 1 до 10 080 минут после ' + key + '.');
+      if (!value || value > 10080) return reply('Введите от 1 до 10 080 минут после ' + key + '.');
       break;
     case '/volumes':
       name = 'volumes';

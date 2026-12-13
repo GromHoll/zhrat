@@ -1,11 +1,11 @@
 function botToken(properties) {
-  const token = properties.getProperty('BOT_TOKEN')?.trim();
-  if (!/^\d+:[A-Za-z0-9_-]+$/.test(token ?? '')) throw new Error('missing_or_invalid_BOT_TOKEN');
+  const token = (properties.getProperty('BOT_TOKEN') || '').trim();
+  if (!/^\d+:[A-Za-z0-9_-]+$/.test(token)) throw new Error('missing_or_invalid_BOT_TOKEN');
   return token;
 }
 
 function allowedUsers(properties) {
-  const ids = (properties.getProperty('ALLOWED_USER_IDS') ?? '').trim().split(/\s*,\s*/);
+  const ids = (properties.getProperty('ALLOWED_USER_IDS') || '').trim().split(/\s*,\s*/);
   if (ids.length !== 2 || new Set(ids).size !== 2 ||
       ids.some(id => !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)))) {
     throw new Error('set_two_numeric_ALLOWED_USER_IDS');
@@ -45,7 +45,7 @@ function setup() {
       throw new Error('check_tick_triggers_manually');
     }
     const api = gasApi(properties);
-    const name = checkPollingBot(api, properties.getProperty('BOT_USERNAME')?.replace(/^@/, '').trim());
+    const name = checkPollingBot(api, (properties.getProperty('BOT_USERNAME') || '').trim().replace(/^@/, ''));
     initializeSheets(spreadsheet);
     const store = sheetStore(() => spreadsheet);
     const present = new Set(store.list('Settings').map(row => row.key));
@@ -87,7 +87,7 @@ function beginIdentification() {
         ScriptApp.getProjectTriggers().some(trigger => trigger.getHandlerFunction() === 'tick')) {
       throw new Error('identification_only_before_setup');
     }
-    checkPollingBot(gasApi(properties), properties.getProperty('BOT_USERNAME')?.replace(/^@/, '').trim());
+    checkPollingBot(gasApi(properties), (properties.getProperty('BOT_USERNAME') || '').trim().replace(/^@/, ''));
     const code = Utilities.getUuid().replace(/-/g, '').slice(0, 12);
     properties.setProperty('identification', JSON.stringify({ code, expires: Date.now() + 15 * MINUTE_MS }));
     // This short-lived challenge is intended for the owner's execution log.
@@ -103,11 +103,11 @@ function showIdentification() {
         ScriptApp.getProjectTriggers().some(trigger => trigger.getHandlerFunction() === 'tick')) {
       throw new Error('identification_only_before_setup');
     }
-    const challenge = JSON.parse(properties.getProperty('identification') ?? 'null');
+    const challenge = JSON.parse(properties.getProperty('identification') || 'null');
     if (!challenge || challenge.expires <= Date.now()) throw new Error('start_identification_again');
     const updates = gasApi(properties).getUpdates(0, 100);
     if (!Array.isArray(updates)) throw new Error('invalid_updates_response');
-    const ids = new Set(updates.filter(update => update.message?.text === '/identify ' + challenge.code)
+    const ids = new Set(updates.filter(update => update.message && update.message.text === '/identify ' + challenge.code)
       .map(update => privateIdentity(update.message)).filter(Boolean));
     return ids.size ? 'Подтверждённые сообщениями Telegram ID: ' + [...ids].join(', ') : 'Подходящих сообщений пока нет.';
   });

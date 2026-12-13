@@ -2,12 +2,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
+import { parse } from 'acorn';
 
 const sourceDir = new URL('../src/', import.meta.url);
 const gas = createContext({ console: { log() {}, warn() {}, error() {} } });
-for (const name of readdirSync(sourceDir).filter(name => name.endsWith('.js'))) {
-  runInContext(readFileSync(new URL(name, sourceDir), 'utf8'), gas, { filename: name });
+const sources = readdirSync(sourceDir).filter(name => name.endsWith('.js'))
+  .map(name => ({ name, code: readFileSync(new URL(name, sourceDir), 'utf8') }));
+for (const { name, code } of sources) {
+  runInContext(code, gas, { filename: name });
 }
+test('код для Apps Script использует синтаксис ECMAScript 2019', () => {
+  for (const { name, code } of sources) {
+    assert.doesNotThrow(() => parse(code, { ecmaVersion: 2019 }), name);
+  }
+});
 const { pollingTick, initializeSheets, sheetStore, parseLocalTime, summarize, telegramApi,
   checkPollingBot, setup, tick, stopPolling, beginIdentification, showIdentification } = gas;
 const TelegramError = runInContext('TelegramError', gas);

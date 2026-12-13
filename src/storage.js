@@ -21,7 +21,7 @@ function initializeSheets(spreadsheet) {
     }
   }
   for (const [name, columns] of Object.entries(SHEET_COLUMNS)) {
-    const sheet = spreadsheet.getSheetByName(name) ?? spreadsheet.insertSheet(name);
+    const sheet = spreadsheet.getSheetByName(name) || spreadsheet.insertSheet(name);
     if (!sheet.getLastRow()) {
       sheet.getRange(1, 1, 1, columns.length).setValues([columns]);
       sheet.setFrozenRows(1);
@@ -42,7 +42,8 @@ function sheetStore(openSpreadsheet) {
   function table(name) {
     if (loaded.has(name)) return loaded.get(name);
     const columns = SHEET_COLUMNS[name];
-    const sheet = (spreadsheet ??= openSpreadsheet()).getSheetByName(name);
+    if (!spreadsheet) spreadsheet = openSpreadsheet();
+    const sheet = spreadsheet.getSheetByName(name);
     if (!sheet) throw new Error('missing_sheet_' + name);
     const lastRow = sheet.getLastRow();
     const rows = lastRow < 2 ? [] : sheet.getRange(2, 1, lastRow - 1, columns.length).getValues();
@@ -65,12 +66,12 @@ function sheetStore(openSpreadsheet) {
       const current = table(name);
       const key = row[current.columns[0]];
       const previous = current.indexed.get(key);
-      const index = previous?.index ?? current.next;
+      const index = previous ? previous.index : current.next;
       if (index > current.sheet.getMaxRows()) {
         current.sheet.insertRowsAfter(current.sheet.getMaxRows(), 100);
       }
       current.sheet.getRange(index, 1, 1, current.columns.length)
-        .setValues([current.columns.map(column => sheetCell(row[column] ?? ''))]);
+        .setValues([current.columns.map(column => sheetCell(row[column] == null ? '' : row[column]))]);
       // Flush before saving state in PropertiesService or making Telegram requests.
       SpreadsheetApp.flush();
       if (!previous) current.next++;
@@ -102,11 +103,12 @@ function stageUpdate(store, properties) {
     list(name) {
       const key = SHEET_COLUMNS[name][0];
       const result = new Map(store.list(name).map(row => [row[key], row]));
-      for (const row of writes[name] ?? []) result.set(row[key], row);
+      for (const row of writes[name] || []) result.set(row[key], row);
       return [...result.values()];
     },
     put(name, row) {
-      (writes[name] ??= []).push(row);
+      if (!writes[name]) writes[name] = [];
+      writes[name].push(row);
     },
     getDialog(userId) {
       if (Object.prototype.hasOwnProperty.call(dialogs, userId)) return dialogs[userId];

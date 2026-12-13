@@ -1,5 +1,5 @@
-const MINUTE_MS = 60_000;
-const DAY_MS = 86_400_000;
+const MINUTE_MS = 60000;
+const DAY_MS = 86400000;
 const DEFAULT_SETTINGS = Object.freeze({
   zone: 'Europe/Moscow',
   interval: 180,
@@ -45,7 +45,7 @@ function liveFeedings(store) {
 function dueTime(latest, settings) {
   if (!latest) return null;
   return Math.max(Date.parse(latest.fed_at_utc) + settings.interval * MINUTE_MS,
-    settings.schedule.snoozeUntil ?? 0);
+    settings.schedule.snoozeUntil || 0);
 }
 
 function saveFeeding(store, context, { volume, time, comment = '' }) {
@@ -70,7 +70,7 @@ function saveFeeding(store, context, { volume, time, comment = '' }) {
     deleted_at_utc: ''
   };
   store.put('Feedings', row);
-  if (latest?.id !== liveFeedings(store)[0].id) reviseSchedule(store, context.settings);
+  if (!latest || latest.id !== liveFeedings(store)[0].id) reviseSchedule(store, context.settings);
   return { row, duplicate };
 }
 
@@ -79,7 +79,9 @@ function changeFeeding(store, context, original, changes) {
   store.put('Feedings', { ...original, ...changes,
     updated_at_utc: iso(Math.max(context.now, Date.parse(original.updated_at_utc) + 1)) });
   const after = liveFeedings(store)[0];
-  if (before?.id !== after?.id || before?.id === original.id) reviseSchedule(store, context.settings);
+  if (!before || !after || before.id !== after.id || before.id === original.id) {
+    reviseSchedule(store, context.settings);
+  }
 }
 
 function parseLocalTime(input, zone, format) {
@@ -120,7 +122,9 @@ function summarize(rows, now, zone, format) {
   ));
   for (const row of past) {
     const time = Date.parse(row.fed_at_utc);
-    if (time >= now - 31 * DAY_MS) days.get(format(time, zone, 'yyyy-MM-dd'))?.push(row);
+    if (time < now - 31 * DAY_MS) continue;
+    const entries = days.get(format(time, zone, 'yyyy-MM-dd'));
+    if (entries) entries.push(row);
   }
   return {
     recent: metrics(recent),
@@ -131,7 +135,7 @@ function summarize(rows, now, zone, format) {
 }
 
 function safeCsvCell(value) {
-  let text = String(value ?? '');
+  let text = String(value == null ? '' : value);
   if (/^[\p{White_Space}\p{Cf}]*[=+\-@\t\r\n＝＋－＠]/u.test(text)) text = "'" + text;
   return '"' + text.replace(/"/g, '""') + '"';
 }
@@ -142,7 +146,7 @@ function feedingCsv(rows, users, settings, format) {
     ['ID', 'Время UTC', 'Местное время', 'Часовой пояс', 'Мл', 'Автор', 'Комментарий'],
     ...rows.map(row => [row.id, row.fed_at_utc,
       format(Date.parse(row.fed_at_utc), settings.zone, 'yyyy-MM-dd HH:mm'), settings.zone,
-      row.volume_ml, names.get(row.created_by) ?? 'Родитель', row.comment])
+      row.volume_ml, names.get(row.created_by) || 'Родитель', row.comment])
   ];
   return '\uFEFF' + data.map(row => row.map(safeCsvCell).join(',')).join('\r\n') + '\r\n';
 }

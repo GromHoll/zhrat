@@ -23,10 +23,10 @@ function telegramApi(token, fetch, makeCsvBlob) {
     const status = response.getResponseCode();
     let result;
     try { result = JSON.parse(response.getContentText()); } catch { /* no verified response */ }
-    if (status === 200 && result?.ok === true) return result.result;
-    if (result?.ok === false && Number.isInteger(result.error_code) &&
+    if (status === 200 && result && result.ok === true) return result.result;
+    if (result && result.ok === false && Number.isInteger(result.error_code) &&
         result.error_code >= 400 && result.error_code <= 599) {
-      const after = result.parameters?.retry_after;
+      const after = result.parameters && result.parameters.retry_after;
       throw new TelegramError(result.error_code, Number.isSafeInteger(after) && after > 0 ? after : 0);
     }
     throw new TelegramError('unverified');
@@ -66,7 +66,7 @@ function telegramErrorCode(error) {
 
 function checkPollingBot(api, expected) {
   const bot = api.getMe();
-  if (!bot?.is_bot || !bot.username || (expected && bot.username.toLowerCase() !== expected.toLowerCase())) {
+  if (!bot || !bot.is_bot || !bot.username || (expected && bot.username.toLowerCase() !== expected.toLowerCase())) {
     throw new Error('unexpected_bot');
   }
   const webhook = api.getWebhookInfo();

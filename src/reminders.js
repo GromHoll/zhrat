@@ -1,4 +1,4 @@
-const REPEAT_DELAY_MS = 60 * 60_000;
+const REPEAT_DELAY_MS = 60 * 60000;
 const MAX_DELIVERY_ATTEMPTS = 3;
 
 function checkReminders(store, dependencies) {
@@ -17,13 +17,13 @@ function checkReminders(store, dependencies) {
   for (const recipient of recipients) {
     const prefix = [latest.id, settings.schedule.revision, recipient.telegram_user_id].join('/');
     const initial = deliveries.get(prefix + '/1');
-    const repeat = settings.repeat && initial?.status === 'sent';
+    const repeat = settings.repeat && initial && initial.status === 'sent';
     const index = repeat ? 2 : 1;
     const key = prefix + '/' + index;
     const previous = deliveries.get(key);
     const scheduled = previous ? Date.parse(previous.scheduled_at_utc) :
       repeat ? Date.parse(initial.sent_at_utc) + REPEAT_DELAY_MS : due;
-    if (previous?.status === 'sending') {
+    if (previous && previous.status === 'sending') {
       store.put('ReminderDeliveries', { ...previous, status: 'uncertain', last_error_code: 'interrupted' });
       continue;
     }
@@ -35,7 +35,7 @@ function checkReminders(store, dependencies) {
     const delivery = {
       reminder_key: key, feeding_id: latest.id, revision: settings.schedule.revision,
       recipient_id: recipient.telegram_user_id, scheduled_at_utc: iso(scheduled),
-      status: 'sending', attempts: (previous?.attempts ?? 0) + 1, sent_at_utc: '', last_error_code: ''
+      status: 'sending', attempts: (previous ? previous.attempts : 0) + 1, sent_at_utc: '', last_error_code: ''
     };
     store.put('ReminderDeliveries', delivery);
     let error;

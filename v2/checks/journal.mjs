@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac, randomUUID } from 'node:crypto'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, rmSync, readdirSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { config, identify } from '../dist/auth.js'
@@ -57,6 +57,29 @@ test('Проверка Telegram, поддельное и просроченно�
     signed(one) + '&user=x',
   ])
     assert.throws(() => identify(input, c, now))
+})
+test('Сервер отдаёт HTML и файлы из сборки Vite с корректными типами', async (t) => {
+  const store = fresh()
+  const app = await makeApp(c, store, () => now)
+  t.after(async () => {
+    await app.close()
+    store.db.close()
+  })
+  const page = await app.inject({ url: '/' })
+  assert.equal(page.statusCode, 200)
+  assert.match(page.headers['content-type'], /^text\/html/)
+  const assets = [...page.body.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((match) => match[1])
+  for (const [extension, type] of [
+    ['.js', 'text/javascript'],
+    ['.css', 'text/css'],
+  ]) {
+    const url = assets.find((name) => name.endsWith(extension))
+    assert.ok(url)
+    const asset = await app.inject({ url })
+    assert.equal(asset.statusCode, 200)
+    assert.ok(asset.headers['content-type'].startsWith(type))
+    assert.ok(asset.body.length > 0)
+  }
 })
 test('Два сеанса через HTTP, повтор после потери ответа, версия и CSV', async (t) => {
   const store = fresh()
@@ -323,7 +346,11 @@ test('Снимок V1, ошибка в конце импорта, повтор, 
   const copy = await makeBackup(file, c.ids)
   store.db.close()
   const target = join(folder, 'restored.sqlite')
+  assert.throws(() => restore(target, ['303', '404'], copy))
+  assert.equal(existsSync(target), false)
   restore(target, c.ids, copy)
+  assert.equal(readdirSync(join(folder, 'backups')).length, 1)
+  assert.ok(readdirSync(folder).every((name) => !name.includes('.tmp')))
   assert.throws(() => restore(target, c.ids, copy))
   const restored = new Store(target, c.ids)
   assert.equal(restored.latest().ml, 90)

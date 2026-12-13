@@ -1,8 +1,6 @@
 import Fastify from 'fastify'
 import rateLimit from '@fastify/rate-limit'
-import serveStatic from '@fastify/static'
-import { fileURLToPath } from 'node:url'
-import { existsSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
 import { equal, identify, sign, verify, type Config } from './auth.js'
 import { check, csv, day, local, minute, Problem } from './domain.js'
@@ -177,8 +175,17 @@ export async function makeApp(c: Config, store: Store, now = Date.now) {
     },
     { prefix: '/api' },
   )
-  const root = fileURLToPath(new URL('./web/', import.meta.url))
-  if (existsSync(root)) await app.register(serveStatic, { root, cacheControl: false })
+  const web = new URL('./web/', import.meta.url)
+  const index = readFileSync(new URL('index.html', web))
+  app.get('/', async (_, reply) => reply.type('text/html; charset=utf-8').send(index))
+  for (const name of readdirSync(new URL('assets/', web))) {
+    if (!/^[\w-]+\.(js|css)$/.test(name)) continue
+    const type = name.endsWith('.js') ? 'text/javascript' : 'text/css'
+    const content = readFileSync(new URL('assets/' + name, web))
+    app.get('/assets/' + name, async (_, reply) =>
+      reply.header('Cache-Control', 'public, max-age=31536000, immutable').type(type).send(content),
+    )
+  }
   await app.ready()
   worker?.schedule()
   return app

@@ -1,0 +1,179 @@
+#z-app {
+  --marker: light-dark(#d27612, #ffbe5a);
+  --ref: light-dark(#985109, #ffcc7c);
+}
+#z-app .meter {
+  position: relative;
+  display: block;
+  height: 9px;
+  border-radius: 6px;
+  background: var(--paper);
+}
+#z-app .meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--green);
+}
+#z-app .meter em,
+#z-app .mark {
+  display: inline-block;
+  background: var(--marker);
+  width: 3px;
+  height: 17px;
+  border-radius: 4px;
+  vertical-align: middle;
+}
+#z-app .meter em {
+  position: absolute;
+  top: -4px;
+  margin-left: -1.5px;
+  box-shadow: 0 0 0 1px var(--face);
+}
+#z-app .reference {
+  color: var(--ref);
+  font-size: 13px;
+}
+#z-app .day .reference {
+  display: block;
+  font-weight: 500;
+  font-size: 11px;
+}
+#z-app .comparison {
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin-top: 3px;
+}
+#z-app .plot {
+  position: relative;
+}
+#z-app .plot .shaft {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  width: 100%;
+  height: 44px;
+}
+#z-app .plot button span {
+  line-height: 15px;
+}
+#z-app .portion,
+#z-app .dash {
+  border-top: 2px dashed var(--marker);
+  pointer-events: none;
+}
+#z-app .portion {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 1;
+}
+#z-app .dash {
+  width: 17px;
+}
+#z-app .nearest {
+  position: relative;
+}
+#z-app .nearest:before,
+#z-app .pickHint i {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: var(--marker);
+  border-radius: 50%;
+}
+#z-app .nearest:before {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+#z-app .pickHint {
+  margin: -5px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#z-app .equation {
+  font-size: 21px;
+  letter-spacing: -0.6px;
+}
+#z-app .slots {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+#z-app .slots span {
+  font-weight: 600;
+  background: var(--paper);
+  text-align: center;
+  border-radius: 10px;
+  padding: 7px 0;
+}
+#z-app details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#z-app details p {
+  margin: 10px 0;
+}
+#z-app .dailyMean {
+  margin: 12px 0;
+}
+#z-app .weightPlot {
+  position: relative;
+  padding-left: 44px;
+  margin: 6px 6px 0 0;
+}
+#z-app .weightPlot small {
+  position: absolute;
+  left: 0;
+  top: -8px;
+  font-size: 12px;
+}
+#z-app .weightPlot small + small {
+  top: auto;
+  bottom: -8px;
+}
+#z-app .curve {
+  position: relative;
+  height: 128px;
+  color: var(--green);
+  cursor: crosshair;
+  border-block: 1px solid var(--edge);
+  background:
+    linear-gradient(transparent calc(50% - 0.5px), var(--edge) 50%, transparent calc(50% + 0.5px)),
+    linear-gradient(transparent, var(--mint));
+}
+#z-app .curve svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  stroke-width: 2.5px;
+}
+#z-app .curve i {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 100%;
+  background: var(--face);
+  border: 2px solid currentColor;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+#z-app .curve .current {
+  width: 13px;
+  height: 13px;
+  background: var(--green);
+  border-color: var(--face);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 25%, transparent);
+  z-index: 1;
+}
+@container (max-width:350px) {
+  #z-app .comparison small,
+  #z-app .comparison .reference {
+    font-size: 12px;
+  }
+  #z-app .pair:has(input[type='date']) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

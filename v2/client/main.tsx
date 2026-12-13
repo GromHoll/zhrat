@@ -5,9 +5,13 @@ import { local, type Feeding, type Snapshot, type Outcome } from '../domain.js'
 import { login, request, send, url, second, ApiError, type Write } from './network.js'
 import { EntryForm, NextForm, SettingsForm, type Save } from './forms.js'
 import { History, Quick, Summary, Timer, type Edit } from './journal.js'
+import { Guide, ProfileForm, Weights, WeightChart } from './profile.js'
+import { nutrition } from '../nutrition.js'
 import './app.css'
+import './nutrition.css'
 
-type Page = 'home' | 'history' | 'stats' | 'settings' | 'next' | 'entry'
+type Page =
+  'home' | 'history' | 'stats' | 'settings' | 'next' | 'entry' | 'guide' | 'profile' | 'weights'
 const tabs = [
   ['home', 'Главная', House],
   ['history', 'История', HistoryIcon],
@@ -19,6 +23,9 @@ const theme = () =>
 function App() {
   const [data, setData] = useState<Snapshot>()
   const [page, setPage] = useState<Page>('home')
+  const [origin, setOrigin] = useState<Page>('home')
+  const [weightSave, setWeightSave] = useState(0)
+  const backAction = useRef(() => {})
   const [mode, setMode] = useState(theme)
   const [error, setError] = useState('')
   const [offline, setOffline] = useState(false)
@@ -64,7 +71,7 @@ function App() {
         setMode(theme())
         const tg = window.Telegram?.WebApp
         tg?.onEvent('themeChanged', () => setMode(theme()))
-        tg?.BackButton.onClick(() => setPage('home'))
+        tg?.BackButton.onClick(() => backAction.current())
         events = new EventSource(url('events'))
         events.onmessage = (e) => {
           if (Number(e.data) !== generation.current) void refresh()
@@ -129,18 +136,27 @@ function App() {
       receive(state)
       const created = write.path === 'feedings' && write.method === 'POST'
       setUndo(created ? outcome : undefined)
+      if (write.path === 'weights') {
+        setNotice(write.method === 'DELETE' ? 'Замер удалён' : 'Вес сохранён')
+        setWeightSave((n) => n + 1)
+        setPage('weights')
+        window.scrollTo(0, 0)
+        return
+      }
       setNotice(
         outcome.similar
           ? 'Похожая запись у второго родителя · ' + outcome.similar + '. Обе записи сохранены.'
           : created
             ? 'Записано ' + (write.body as { ml: number }).ml + ' мл'
-            : write.path === 'settings'
-              ? 'Настройки сохранены'
-              : write.path.startsWith('reminders')
-                ? 'Напоминание обновлено'
-                : write.method === 'DELETE'
-                  ? 'Запись удалена'
-                  : 'Запись изменена',
+            : write.path === 'profile'
+              ? 'Профиль сохранён'
+              : write.path === 'settings'
+                ? 'Настройки сохранены'
+                : write.path.startsWith('reminders')
+                  ? 'Напоминание обновлено'
+                  : write.method === 'DELETE'
+                    ? 'Запись удалена'
+                    : 'Запись изменена',
       )
       setPage('home')
       setChosen(undefined)
@@ -179,6 +195,22 @@ function App() {
   const amount = chosen ?? state?.latest?.ml
   const today = state ? local(state.now, state.family.zone).slice(0, 10) : ''
   const home = () => go('home')
+  const guide = state ? nutrition(state) : undefined
+  function open(target: 'guide' | 'profile' | 'weights') {
+    if (page !== 'guide' && page !== 'profile') setOrigin(page)
+    go(target === 'weights' && !state?.profile.birth ? 'profile' : target)
+  }
+  const back = () => go(origin)
+  backAction.current = ['weights', 'profile', 'guide'].includes(page)
+    ? back
+    : page === 'entry'
+      ? () => go(entry.from)
+      : home
+  const summaryProps = {
+    edit,
+    guide: guide!,
+    explain: () => open(guide?.rule.mode === 'off' ? 'profile' : 'guide'),
+  }
   return (
     <div id="z-app">
       <header>
@@ -256,8 +288,9 @@ function App() {
                     )}
                   </div>
                 )}
-                <Summary state={state} edit={edit} detail={false} />
+                <Summary state={state} {...summaryProps} detail={false} />
                 <Quick
+                  guide={guide!}
                   state={state}
                   edit={edit}
                   save={save}
@@ -267,11 +300,50 @@ function App() {
                 />
               </>
             )}
-            {page === 'stats' && <Summary state={state} edit={edit} detail />}
+            {page === 'stats' && (
+              <Summary state={state} {...summaryProps} detail>
+                <WeightChart state={state} open={() => open('weights')} />
+              </Summary>
+            )}
+            {page === 'guide' && (
+              <Guide
+                state={state}
+                back={back}
+                profile={() => open('profile')}
+                settings={() => go('settings')}
+              />
+            )}
+            {page === 'profile' && (
+              <ProfileForm
+                state={state}
+                save={save}
+                back={back}
+                pending={posting}
+                weights={() => open('weights')}
+              />
+            )}
+            {page === 'weights' && (
+              <Weights
+                key={weightSave}
+                state={state}
+                save={save}
+                back={back}
+                pending={posting}
+                notice={notice}
+              />
+            )}
             {page === 'history' && (
               <History state={state} edit={edit} date={historyDate || today} setDate={setHistoryDate} />
             )}
-            {page === 'settings' && <SettingsForm state={state} save={save} back={home} />}
+            {page === 'settings' && (
+              <SettingsForm
+                state={state}
+                save={save}
+                back={home}
+                profile={() => open('profile')}
+                weights={() => open('weights')}
+              />
+            )}
             {page === 'next' && <NextForm state={state} save={save} back={home} />}
             {page === 'entry' && (
               <EntryForm

@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
+import type { ComponentChildren } from 'preact'
+import { Info } from 'lucide-preact'
+import { dailyGuide, type nutrition } from '../nutrition.js'
 import { Bell, ChevronDown, ChevronLeft, ChevronRight, Clock3, Pencil, Plus } from 'lucide-preact'
 import {
   automatic,
@@ -87,6 +90,7 @@ export function Timer({ state, change, save }: { state: Snapshot; change: () => 
   )
 }
 export function Quick({
+  guide,
   state,
   amount,
   select,
@@ -100,6 +104,7 @@ export function Quick({
   edit: Edit
   save: Save
   pending: boolean
+  guide: ReturnType<typeof nutrition>
 }) {
   const volumes = state.family.volumes
   return (
@@ -114,7 +119,13 @@ export function Quick({
       </div>
       <div class="pick">
         {volumes.map((ml) => (
-          <button key={ml} aria-pressed={amount === ml} onClick={() => select(ml)}>
+          <button
+            key={ml}
+            class={guide.closest.includes(ml) ? 'nearest' : ''}
+            aria-label={ml + ' мл' + (guide.closest.includes(ml) ? ', ближе всего к расчёту' : '')}
+            aria-pressed={amount === ml}
+            onClick={() => select(ml)}
+          >
             {ml}
           </button>
         ))}
@@ -126,6 +137,12 @@ export function Quick({
           {amount && !volumes.includes(amount) ? amount : <Pencil />}
         </button>
       </div>
+      {guide.each && (
+        <p class="sub pickHint">
+          <i />
+          Ближайший объём к расчёту · {guide.each} мл
+        </p>
+      )}
       <button
         class="action"
         disabled={!amount || pending}
@@ -137,7 +154,21 @@ export function Quick({
     </section>
   )
 }
-export function Summary({ state, edit, detail }: { state: Snapshot; edit: Edit; detail: boolean }) {
+export function Summary({
+  state,
+  edit,
+  detail,
+  guide,
+  explain,
+  children,
+}: {
+  state: Snapshot
+  edit: Edit
+  detail: boolean
+  guide: ReturnType<typeof nutrition>
+  explain: () => void
+  children?: ComponentChildren
+}) {
   const [todayOnly, setToday] = useState(false)
   const [period, setPeriod] = useState(7)
   const {
@@ -152,9 +183,18 @@ export function Summary({ state, edit, detail }: { state: Snapshot; edit: Edit; 
   )
   const summary = metrics(list)
   const visible = list.slice(0, 8).reverse()
-  const max = Math.max(150, ...visible.map((row) => row.ml))
-  const daily = days.slice(0, period)
-  const top = Math.max(1, ...daily.map((d) => d.total))
+  const max = Math.max(150, guide.each ?? 0, ...visible.map((row) => row.ml)) * 1.07
+  const scale = Math.max(summary.total, (guide.daily ?? 0) * 1.14, 1)
+  const daily = detail
+    ? days
+        .slice(0, period)
+        .map((d) => ({
+          ...d,
+          target: guide.rule.mode === 'off' ? null : dailyGuide(state.profile, d.date).daily,
+        }))
+    : []
+  const top = Math.max(1, ...daily.map((d) => Math.max(d.total, d.target ?? 0)))
+  const recorded = daily.filter((d) => d.count && d.date !== today)
   return (
     <>
       {detail && <h2>Статистика</h2>}
@@ -174,8 +214,30 @@ export function Summary({ state, edit, detail }: { state: Snapshot; edit: Edit; 
           <b>{summary.total} мл</b>
           <span>· &nbsp;{count(list.length)}</span>
         </div>
+        {guide.daily ? (
+          <>
+            <div class="meter" aria-hidden="true">
+              <i style={{ width: (100 * summary.total) / scale + '%' }} />
+              <em style={{ left: (100 * guide.daily) / scale + '%' }} />
+            </div>
+            <div class="row comparison">
+              <small>{todayOnly ? 'С 00:00 до ' + local(now, zone).slice(11) : 'За 24 часа'}</small>
+              <button class="link reference" onClick={explain}>
+                ≈ {guide.daily} мл за сутки <Info />
+              </button>
+            </div>
+          </>
+        ) : (
+          <button class="link" onClick={explain}>
+            {guide.rule.mode === 'off' ? 'Настроить ориентиры' : 'Ориентир недоступен · Почему?'}{' '}
+            <Info />
+          </button>
+        )}
         {list.length ? (
           <div class="plot" role="group" aria-label="Кормления по времени">
+            {guide.each && (
+              <div class="portion" aria-hidden="true" style={{ bottom: 19 + (44 * guide.each) / max }} />
+            )}
             {visible.map((r) => {
               const time = local(r.time, zone).slice(11)
               return (
@@ -185,7 +247,9 @@ export function Summary({ state, edit, detail }: { state: Snapshot; edit: Edit; 
                   onClick={() => edit(r)}
                 >
                   <b>{r.ml}</b>
-                  <i style={{ height: Math.max(1, Math.round((r.ml / max) * 44)) }} />
+                  <div class="shaft">
+                    <i style={{ height: Math.max(1, Math.round((r.ml / max) * 44)) }} />
+                  </div>
                   <span>{time}</span>
                 </button>
               )
@@ -195,12 +259,22 @@ export function Summary({ state, edit, detail }: { state: Snapshot; edit: Edit; 
           <small>Пока нет записей</small>
         )}
         {list.length > 8 && <small>Показаны последние 8 записей</small>}
+        {guide.each && (
+          <div class="row comparison">
+            <small>В среднем {summary.mean} мл</small>
+            <button class="link reference" onClick={explain}>
+              <i class="dash" />≈ {guide.each} мл за раз
+            </button>
+          </div>
+        )}
         {detail && (
           <>
-            <div class="row line">
-              <span>Средний объём</span>
-              <b>{summary.mean === null ? '—' : summary.mean + ' мл'}</b>
-            </div>
+            {!guide.each && (
+              <div class="row line">
+                <span>Средний объём</span>
+                <b>{summary.mean === null ? '—' : summary.mean + ' мл'}</b>
+              </div>
+            )}
             <div class="row line">
               <span>Средний интервал</span>
               <b>{summary.interval === null ? '—' : duration(summary.interval)}</b>
@@ -208,6 +282,7 @@ export function Summary({ state, edit, detail }: { state: Snapshot; edit: Edit; 
           </>
         )}
       </section>
+      {children}
       {detail && (
         <section class="panel">
           <div class="row">
@@ -221,13 +296,28 @@ export function Summary({ state, edit, detail }: { state: Snapshot; edit: Edit; 
             </div>
           </div>
           <p class="sub">Сегодня — по {local(now, zone).slice(11)}</p>
+          {recorded.length > 0 && (
+            <p class="result dailyMean">
+              В среднем{' '}
+              <b>{Math.round(recorded.reduce((n, d) => n + d.total, 0) / recorded.length)} мл</b> за день
+              с записями, без сегодняшнего дня
+            </p>
+          )}
+          {daily.some((d) => d.target) && (
+            <p class="sub">
+              <i class="mark" /> Ориентир на дату по данным профиля
+            </p>
+          )}
           {daily.map((d) => (
             <div key={d.date} class="day">
               {dateName(d.date, today)}
-              <span>
+              <span class="meter">
                 <i class="daybar" style={{ width: (100 * d.total) / top + '%' }} />
+                {d.target && <em style={{ left: (100 * d.target) / top + '%' }} />}
               </span>
-              <b>{d.total} мл</b>
+              <b>
+                {d.total} мл{d.target && <small class="reference"> ≈ {d.target} мл</small>}
+              </b>
             </div>
           ))}
         </section>

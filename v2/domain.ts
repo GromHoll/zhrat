@@ -30,6 +30,7 @@ export type Feeding = {
   version: number
 }
 export type Snapshot = {
+  profile: import('./nutrition.js').Profile
   family: Family
   personal: Personal
   now: number

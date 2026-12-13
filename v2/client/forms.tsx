@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import { Users } from 'lucide-preact'
+import { Users, Scale, Baby, ChevronRight } from 'lucide-preact'
 import { automatic, due, instant, local, minute, shift, type Feeding, type Snapshot } from '../domain.js'
 import { url } from './network.js'
 
@@ -40,7 +40,13 @@ function Minutes({ name, label, value }: { name: string; label: string; value: n
     </label>
   )
 }
-export function SettingsForm({ state, save, back }: Props) {
+export function SettingsForm({
+  state,
+  save,
+  back,
+  profile,
+  weights,
+}: Props & { profile: () => void; weights: () => void }) {
   const [initial] = useState(state)
   const { family: f, personal: p } = initial
   const conflict = f.version !== state.family.version || p.version !== state.personal.version
@@ -53,6 +59,26 @@ export function SettingsForm({ state, save, back }: Props) {
   return (
     <>
       <h2>Настройки</h2>
+      <section class="panel">
+        <button class="row line" onClick={profile}>
+          <Baby />
+          <span>
+            <b>Профиль малыша</b>
+            <small>Дата рождения и ориентиры питания</small>
+          </span>
+          <ChevronRight />
+        </button>
+        {state.profile.birth && (
+          <button class="row line" onClick={weights}>
+            <Scale />
+            <span>
+              <b>Вес малыша</b>
+              <small>Новый замер, график и история</small>
+            </span>
+            <ChevronRight />
+          </button>
+        )}
+      </section>
       <form
         class="form"
         onSubmit={(event) => {

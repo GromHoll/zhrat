@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
+import { emptyProfile, updateProfile, type Profile } from './nutrition.js'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   check,
@@ -127,12 +128,16 @@ export class Store {
       .get(id) as unknown as Feeding | undefined
     return row ? { ...row, author: this.user(row.author).name } : null
   }
+  profile() {
+    return this.read<Profile>('profile') ?? emptyProfile()
+  }
   snapshot(uid: string, now: number, demo: boolean): Snapshot {
     const family = this.family()
     const { name, registered, ...personal } = this.user(uid)
     const recent = this.list(now - 32 * day)
     return {
       family,
+      profile: this.profile(),
       personal,
       registered,
       me: name,
@@ -212,6 +217,11 @@ export class Store {
     f.revision++
   }
   apply(uid: string, action: string, b: Data, f: Family, now: number): Outcome {
+    if (action === 'profile' || action === 'weigh' || action === 'removeWeight') {
+      const profile = updateProfile(this.profile(), action, b, local(now, f.zone).slice(0, 10))
+      this.put('profile', profile)
+      return { version: profile.version }
+    }
     const last = this.latest()
     if (action === 'settings') {
       const input = object(b.family)

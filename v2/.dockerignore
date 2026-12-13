@@ -1,0 +1,9 @@
+node_modules
+dist
+.env*
+data
+checks
+*.sqlite*
+*.csv
+*.xlsx
+backups

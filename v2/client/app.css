@@ -1,0 +1,805 @@
+#z-app {
+  --paper: light-dark(#f5f5ee, #142522);
+  --face: light-dark(#fff, #203633);
+  --ink: light-dark(#183d36, #edf7ef);
+  --dim: light-dark(#60736d, #b3c9c1);
+  --edge: light-dark(#e1e8e1, #344b46);
+  --green: light-dark(#196555, #96e2bf);
+  --mint: light-dark(#dff2e7, #295345);
+  --hero: light-dark(#144e43, #143e37);
+  --gold: #ffda80;
+  --radius: 22px;
+  --coral: light-dark(#ce572d, #ffac7b);
+  width: min(100%, 480px);
+  margin: auto;
+  min-height: 100dvh;
+  font:
+    15px/1.35 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.15px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 6px 24px #102e2610;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+#z-app * {
+  box-sizing: border-box;
+}
+#z-app button,
+#z-app input,
+#z-app select {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  margin: 0;
+  min-width: 0;
+}
+#z-app button {
+  background: none;
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#z-app button:active {
+  transform: scale(0.977);
+}
+#z-app button:focus-visible {
+  outline: 3px solid var(--coral);
+  outline-offset: 1px;
+}
+#z-app svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  stroke-width: 1.9;
+}
+#z-app header,
+#z-app .row,
+#z-app .z-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#z-app header {
+  padding: 9px 16px 8px 21px;
+}
+#z-app header strong {
+  font:
+    italic 1000 27px/1 'Arial Black',
+    'Segoe UI',
+    sans-serif;
+  letter-spacing: -1.6px;
+  transform: rotate(-4deg);
+  -webkit-text-stroke: 0.6px;
+}
+#z-app header strong span {
+  color: var(--coral);
+  margin-left: 2px;
+}
+#z-app .z-tools {
+  gap: 1px;
+}
+#z-app .z-tools button {
+  width: 44px;
+}
+#z-app main {
+  padding: 0 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+#z-app h2,
+#z-app h3,
+#z-app p {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+}
+#z-app h2 {
+  font-size: 23px;
+  font-weight: 720;
+  letter-spacing: -0.8px;
+  padding: 3px 4px;
+}
+#z-app h3 {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.4px;
+}
+#z-app small,
+#z-app .sub {
+  font-size: 13px;
+  color: var(--dim);
+}
+#z-app .panel,
+#z-app .hero {
+  background: var(--face);
+  padding: 16px;
+  border-radius: var(--radius);
+}
+#z-app .hero {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  background: var(--hero);
+  color: #f5fff7;
+  padding: 18px 19px 14px;
+}
+#z-app .hero .label {
+  font-size: 14px;
+  color: #dcf4e8;
+  font-weight: 500;
+}
+#z-app .time {
+  font-size: clamp(29px, 11.4cqw, 45px);
+  letter-spacing: -2.7px;
+  line-height: 1.12;
+  font-weight: 670;
+  margin: 3px 0 5px;
+}
+#z-app .eta {
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gold);
+}
+#z-app .eta svg {
+  width: 16px;
+  height: 16px;
+}
+#z-app .last {
+  border-top: 1px solid #ffffff32;
+  margin-top: 16px;
+  padding-top: 12px;
+  font-size: 13px;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  color: #d4ede2;
+}
+#z-app .last b {
+  color: #fff;
+  font-weight: 600;
+}
+#z-app .sky {
+  position: absolute;
+  right: 4%;
+  top: 10px;
+  width: 33%;
+  height: 111px;
+  z-index: -1;
+}
+#z-app .sun {
+  position: absolute;
+  background: var(--gold);
+  width: 64%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  top: 20%;
+  left: 17%;
+  transform: rotate(10deg);
+  box-shadow: inset -5px -5px #ffbd60;
+}
+#z-app .sun:before,
+#z-app .sun:after {
+  content: '';
+  position: absolute;
+  top: 43%;
+  width: 11%;
+  height: 8%;
+  border-bottom: 3px solid #603921;
+  border-radius: 0 0 16px 16px;
+}
+#z-app .sun:before {
+  left: 28%;
+}
+#z-app .sun:after {
+  right: 28%;
+}
+#z-app .sun i {
+  position: absolute;
+  background: #fd9972;
+  top: 54%;
+  width: 14%;
+  height: 9%;
+  border-radius: 50%;
+  left: 17%;
+}
+#z-app .sun i + i {
+  left: 69%;
+}
+#z-app .sun em {
+  position: absolute;
+  left: 46%;
+  top: 57%;
+  width: 8%;
+  height: 9%;
+  background: #84462c;
+  border-radius: 50%;
+}
+#z-app .star {
+  position: absolute;
+  left: 3%;
+  top: 24%;
+  background: #ffe5a0;
+  width: 16px;
+  aspect-ratio: 1;
+  clip-path: polygon(50% 0, 62% 37%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 37%);
+}
+#z-app .star:nth-child(2) {
+  left: 75%;
+  top: 6%;
+  width: 12px;
+}
+#z-app .star:nth-child(3) {
+  left: 89%;
+  top: 43%;
+  width: 9px;
+}
+#z-app .cloud {
+  position: absolute;
+  width: 72%;
+  height: 16%;
+  background: #b4e1ce;
+  bottom: 8%;
+  right: -2%;
+  border-radius: 30px;
+}
+#z-app .cloud:before,
+#z-app .cloud:after {
+  content: '';
+  background: inherit;
+  position: absolute;
+  border-radius: 50%;
+  bottom: 0;
+  left: 17%;
+  width: 36%;
+  aspect-ratio: 1;
+}
+#z-app .cloud:after {
+  width: 47%;
+  left: 40%;
+}
+#z-app .cloud.front {
+  right: 47%;
+  bottom: 1%;
+  width: 50%;
+  height: 12%;
+  background: #f1fff0;
+}
+#z-app .switch {
+  display: flex;
+  padding: 3px;
+  background: var(--paper);
+  border-radius: 12px;
+  gap: 2px;
+}
+#z-app .switch button {
+  min-height: 31px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dim);
+  border-radius: 9px;
+  white-space: nowrap;
+  flex: 1;
+}
+#z-app .switch button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--face);
+  box-shadow: 0 1px 5px #10291f19;
+}
+#z-app .numbers {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin: 6px 0 10px;
+  flex-wrap: wrap;
+}
+#z-app .numbers b {
+  font-size: 28px;
+  letter-spacing: -1.1px;
+  line-height: 1.18;
+}
+#z-app .numbers span {
+  font-size: 14px;
+  color: var(--dim);
+}
+#z-app .plot {
+  display: flex;
+  gap: 3px;
+  align-items: end;
+  justify-content: space-between;
+}
+#z-app .plot button {
+  flex: 1;
+  flex-direction: column;
+  font-size: 11px;
+  color: var(--dim);
+  gap: 4px;
+  justify-content: flex-end;
+  min-height: 78px;
+}
+#z-app .plot b {
+  font-size: 12px;
+  color: var(--ink);
+  font-weight: 600;
+}
+#z-app .plot i {
+  width: min(72%, 25px);
+  background: light-dark(#8ccdb0, #598b7c);
+  border-radius: 6px 6px 3px 3px;
+}
+#z-app .plot button:last-child i {
+  background: var(--green);
+}
+#z-app .plot button:hover i {
+  background: var(--coral);
+}
+#z-app .pick {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin: 7px 0 12px;
+}
+#z-app .pick button,
+#z-app .secondary {
+  border-radius: 14px;
+  background: var(--paper);
+  font-weight: 600;
+  min-height: 48px;
+  font-size: 17px;
+}
+#z-app .pick button[aria-pressed='true'] {
+  background: var(--mint);
+  color: var(--green);
+  box-shadow: inset 0 0 0 2px var(--green);
+}
+#z-app .action {
+  background: var(--green);
+  color: var(--face);
+  width: 100%;
+  border-radius: 16px;
+  font-size: 17px;
+  min-height: 54px;
+  font-weight: 650;
+}
+#z-app button.link {
+  min-height: 36px;
+  font-size: 14px;
+  color: var(--green);
+  font-weight: 600;
+}
+#z-app button.link svg {
+  width: 16px;
+  height: 16px;
+}
+#z-app .form {
+  display: grid;
+  gap: 12px;
+}
+#z-app label {
+  display: grid;
+  font-size: 14px;
+  gap: 6px;
+  font-weight: 550;
+}
+#z-app input,
+#z-app select {
+  display: block;
+  width: 100%;
+  background: var(--paper);
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  padding: 10px 11px;
+  font-size: 16px;
+  min-height: 44px;
+}
+#z-app input[type='checkbox'] {
+  width: 21px;
+  height: 21px;
+  min-height: 0;
+  accent-color: var(--green);
+}
+#z-app .line {
+  padding: 11px 0;
+  width: 100%;
+  text-align: left;
+  border-bottom: 1px solid var(--edge);
+  min-height: 50px;
+}
+#z-app .line:last-child {
+  border-bottom: 0;
+}
+#z-app .line span {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+#z-app .line svg {
+  width: 16px;
+  color: var(--dim);
+}
+#z-app .list {
+  padding-block: 5px;
+}
+#z-app .danger,
+#z-app [role='alert'] {
+  color: light-dark(#ae3826, #ffae99);
+}
+#z-app .success {
+  background: var(--mint);
+  padding: 5px 13px;
+  border-radius: 15px;
+  font-size: 14px;
+}
+#z-app .success button {
+  font-weight: 650;
+  text-decoration: underline;
+}
+#z-app nav {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 10px 7px max(10px, env(safe-area-inset-bottom));
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: var(--face);
+  border-top: 1px solid var(--edge);
+}
+#z-app nav button {
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--dim);
+}
+#z-app nav button[aria-current='page'] {
+  color: var(--green);
+  font-weight: 700;
+}
+#z-app nav svg {
+  width: 22px;
+  height: 22px;
+}
+#z-app .daybar {
+  height: 9px;
+  border-radius: 4px;
+  background: var(--green);
+  display: block;
+}
+#z-app .day {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  grid-template-columns: 54px 1fr 64px;
+  font-size: 13px;
+  margin: 14px 0;
+}
+#z-app .day b {
+  text-align: right;
+  font-size: 12px;
+}
+@container (max-width:350px) {
+  #z-app main {
+    padding: 0 9px 10px;
+    gap: 9px;
+  }
+  #z-app .panel,
+  #z-app .hero {
+    padding: 13px;
+  }
+  #z-app .switch button {
+    padding: 0 7px;
+  }
+  #z-app .time {
+    font-size: 11.2cqw;
+    letter-spacing: -1.6px;
+  }
+  #z-app .sky {
+    height: 90px;
+    width: 28%;
+    right: 3%;
+  }
+  #z-app .hero .label,
+  #z-app .eta {
+    font-size: 12px;
+  }
+  #z-app .hero .label {
+    max-width: 73%;
+  }
+  #z-app .last {
+    font-size: 12px;
+  }
+  #z-app .plot {
+    gap: 1px;
+  }
+  #z-app .plot button {
+    font-size: 11px;
+  }
+}
+#z-app .pair,
+#z-app .volumes,
+#z-app .steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+#z-app .volumes {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+#z-app .volumes input {
+  padding: 9px 2px;
+  text-align: center;
+  appearance: textfield;
+  font-weight: 650;
+}
+#z-app .volumes input::-webkit-inner-spin-button {
+  appearance: none;
+}
+#z-app .pair label {
+  min-width: 0;
+  font-size: 13px;
+}
+#z-app .pair input {
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 7px;
+}
+#z-app .pair small {
+  color: var(--green);
+}
+#z-app .subtitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 600;
+}
+#z-app .subtitle svg {
+  width: 17px;
+}
+#z-app .steps {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+#z-app .steps button {
+  background: var(--mint);
+  color: var(--green);
+  font-size: 14px;
+  min-height: 44px;
+}
+#z-app button.eta {
+  gap: 7px;
+  min-height: 40px;
+  margin: 0 0 -7px;
+  font-size: 14px;
+  color: var(--gold);
+  font-weight: 600;
+  flex-wrap: wrap;
+  justify-content: start;
+}
+#z-app .eta span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 13px;
+}
+#z-app .manual {
+  font-size: 13px;
+  margin: 10px 0 0;
+  color: #d4ede2;
+}
+#z-app .form [role='alert']:empty {
+  display: none;
+}
+#z-app .pair .length {
+  font-size: 12px;
+}
+#z-app .result {
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: var(--mint);
+  color: var(--green);
+  font-size: 14px;
+}
+#z-app button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+#z-app .when {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.7px;
+}
+#z-app .pair select {
+  padding-inline: 6px;
+}
+#z-app .hero .time {
+  font-size: min(10.2cqw, 40px);
+}
+#z-app .hero .sky {
+  top: 6px;
+  height: 95px;
+  width: 29%;
+}
+#z-app .hero .label {
+  max-width: 74%;
+}
+@container (max-width:350px) {
+  #z-app .hero .sky {
+    width: 25%;
+    height: 78px;
+  }
+  #z-app .hero .label {
+    font-size: 12px;
+  }
+  #z-app .hero .time {
+    font-size: 10cqw;
+  }
+  #z-app .pair {
+    gap: 7px;
+  }
+  #z-app .pair label {
+    font-size: 12px;
+  }
+  #z-app .steps button {
+    font-size: 13px;
+  }
+  #z-app .pair input,
+  #z-app .pair select {
+    font-size: 15px;
+  }
+}
+
+:root {
+  color-scheme: light dark;
+  background: light-dark(#edf0e9, #0d1917);
+}
+body {
+  margin: 0;
+}
+#z-app {
+  padding-top: var(--tg-content-safe-area-inset-top, 0px);
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+#z-app .tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#z-app .tools button {
+  width: 44px;
+}
+#z-app .notice {
+  font-size: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--edge);
+  background: var(--face);
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+#z-app .notice button {
+  min-height: 36px;
+  font-weight: 650;
+  color: var(--green);
+}
+#z-app .success {
+  flex-wrap: wrap;
+}
+#z-app .hero .time {
+  overflow-wrap: anywhere;
+  max-width: 70%;
+}
+#z-app .panel {
+  min-width: 0;
+}
+#z-app .pair label input {
+  box-sizing: border-box;
+}
+#z-app .pick button {
+  overflow-wrap: anywhere;
+}
+#z-app .day {
+  grid-template-columns: 58px 1fr auto;
+}
+#z-app .line > span {
+  min-width: 0;
+}
+#z-app textarea {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 10px;
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+#z-app a {
+  color: var(--green);
+}
+#z-app .personal {
+  display: grid;
+  gap: 10px;
+}
+#z-app .manual {
+  overflow-wrap: anywhere;
+}
+#z-app .settings-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 44px;
+}
+#z-app .settings-row input {
+  flex-shrink: 0;
+}
+#z-app .busy {
+  pointer-events: none;
+  opacity: 0.65;
+}
+#z-app .empty {
+  color: var(--mint);
+  margin-top: 8px;
+  font-size: 14px;
+}
+#z-app .demo {
+  font-size: 12px;
+  color: var(--dim);
+}
+#z-app .date {
+  width: auto;
+  max-width: 66%;
+}
+#z-app .plot {
+  gap: 4px;
+}
+#z-app .plot b {
+  overflow-wrap: anywhere;
+}
+#z-app .plot button {
+  max-width: 55px;
+}
+#z-app .plot button span {
+  font-size: clamp(10px, 3cqw, 12px);
+  letter-spacing: -0.3px;
+}
+#z-app .pair input[type='time'] {
+  width: 100%;
+  appearance: none;
+}
+#z-app .plot button i {
+  transition: height 0.25s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  #z-app .plot button i {
+    transition: none;
+  }
+}
+@media (min-width: 520px) {
+  #z-app {
+    min-height: min(810px, 100dvh);
+    margin: 2vh auto;
+    border-radius: 26px;
+  }
+  #z-app nav {
+    border-radius: 0 0 26px 26px;
+  }
+}

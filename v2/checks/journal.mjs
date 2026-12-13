@@ -1,0 +1,331 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createHmac, randomUUID } from 'node:crypto'
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { config, identify } from '../dist/auth.js'
+import { makeApp } from '../dist/api.js'
+import { Store } from '../dist/store.js'
+import { Delivery, TelegramError, incoming } from '../dist/telegram.js'
+import {
+  automatic,
+  day,
+  defaults,
+  due,
+  instant,
+  local,
+  metrics,
+  minute,
+  summarize,
+} from '../dist/domain.js'
+import { makeBackup, restore } from '../dist/backup.js'
+import { importSheets } from '../dist/import.js'
+
+const c = {
+  ...config(true),
+  demo: false,
+  url: 'https://test.example',
+  token: 'fake-token',
+  secret: 'test-session',
+  webhook: 'test-webhook',
+}
+const now = Date.parse('2026-03-10T09:00:00Z')
+const [one, two] = c.ids
+const fresh = () => new Store(':memory:', c.ids)
+function signed(id, at = now) {
+  const fields = new URLSearchParams({
+    user: JSON.stringify({ id: Number(id) }),
+    auth_date: String(at / 1000),
+    query_id: 'test',
+  })
+  const key = createHmac('sha256', 'WebAppData').update(c.token).digest()
+  const message = [...fields]
+    .map(([k, v]) => k + '=' + v)
+    .sort()
+    .join('\n')
+  fields.set('hash', createHmac('sha256', key).update(message).digest('hex'))
+  return fields.toString()
+}
+test('Проверка Telegram, поддельное и просроченное открытие, чужой ID', () => {
+  assert.equal(identify(signed(one), c, now), one)
+  for (const input of [
+    signed(one).replace('test', 'other'),
+    signed(one, now - 6 * minute),
+    signed(one, now + minute),
+    signed(303),
+    signed(one) + '&user=x',
+  ])
+    assert.throws(() => identify(input, c, now))
+})
+test('Два сеанса через HTTP, повтор после потери ответа, версия и CSV', async (t) => {
+  const store = fresh()
+  const app = await makeApp(c, store, () => now)
+  t.after(async () => {
+    await app.close()
+    store.db.close()
+  })
+  const headers = { 'x-zhrat': '1', origin: c.url }
+  async function session(id) {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/session',
+      payload: { initData: signed(id) },
+      headers,
+    })
+    assert.equal(res.statusCode, 200)
+    return { ...headers, cookie: res.headers['set-cookie'].split(';')[0] }
+  }
+  const a = await session(one),
+    b = await session(two)
+  for (const url of ['/api/status', '/api/feedings', '/api/export.csv', '/api/events'])
+    assert.equal((await app.inject({ url })).statusCode, 401)
+  const create = {
+    method: 'POST',
+    url: '/api/feedings',
+    headers: { ...a, 'idempotency-key': randomUUID() },
+    payload: { ml: 120, note: ' =1+1' },
+  }
+  assert.equal(
+    (await app.inject({ ...create, headers: { ...create.headers, origin: 'https://wrong.example' } }))
+      .statusCode,
+    403,
+  )
+  const results = await Promise.all([app.inject(create), app.inject(create)])
+  const first = results[0].json()
+  assert.equal(results[0].statusCode, 200)
+  assert.equal(first.outcome.id, results[1].json().outcome.id)
+  assert.equal((await app.inject({ ...create, payload: { ml: 90 } })).statusCode, 409)
+  const partner = (await app.inject({ url: '/api/status', headers: b })).json()
+  assert.equal(partner.recent.length, 1)
+  assert.equal(partner.latest.ml, 120)
+  const csv = await app.inject({ url: '/api/export.csv', headers: b })
+  assert.match(csv.body, /"' =1\+1"/)
+  const update = {
+    method: 'PATCH',
+    url: '/api/feedings/' + first.outcome.id,
+    headers: { ...b, 'idempotency-key': randomUUID() },
+    payload: { version: 1, ml: 110 },
+  }
+  assert.equal((await app.inject(update)).statusCode, 200)
+  assert.equal(
+    (await app.inject({ ...update, headers: { ...a, 'idempotency-key': randomUUID() } })).statusCode,
+    409,
+  )
+  const current = await app.inject({ url: update.url, headers: a })
+  assert.equal(current.json().row.version, 2)
+  assert.equal(current.json().row.ml, 110)
+  const del = await app.inject({
+    ...update,
+    method: 'DELETE',
+    headers: { ...a, 'idempotency-key': randomUUID() },
+    payload: { version: 2 },
+  })
+  assert.equal(del.json().state.latest, null)
+  assert.equal(store.db.prepare('select count(*) n from feedings').get().n, 1)
+  assert.equal(
+    (await app.inject({ method: 'POST', url: '/telegram/webhook', payload: {} })).statusCode,
+    403,
+  )
+})
+test('Ночь через полночь, границы и переход часов', () => {
+  const s = { ...defaults, nightStart: '22:30', nightEnd: '07:00' }
+  for (const [input, output] of [
+    ['22:29', '01:29'],
+    ['22:30', '02:30'],
+    ['06:59', '10:59'],
+    ['07:00', '10:00'],
+  ]) {
+    assert.equal(local(automatic(instant('2026-03-10 ' + input, s.zone), s), s.zone).slice(11), output)
+  }
+  for (const value of ['2026-03-29 02:30', '2026-10-25 02:30', '2026-02-31 10:00'])
+    assert.throws(() => instant(value, 'Europe/Berlin'))
+})
+test('Перенос сохраняется при правке объёма и старой записи, сбрасывается при новом кормлении', () => {
+  const store = fresh()
+  const created = store.mutate(one, 'first', 'add', { ml: 120 }, now)
+  const plan = { revision: store.family().revision, local: '2026-03-10 15:20', zone: defaults.zone }
+  store.mutate(two, 'move', 'next', plan, now)
+  store.mutate(one, 'edit', 'edit', { ...created, ml: 130 }, now)
+  store.mutate(one, 'old', 'add', { ml: 90, local: '2026-03-09 22:30', zone: defaults.zone }, now)
+  const snapshot = store.snapshot(two, now, false)
+  assert.equal(snapshot.days[0].total, 130)
+  assert.equal(metrics(snapshot.recent).total, 220)
+  assert.equal(snapshot.family.manual, now + 200 * minute)
+  const sibling = store.mutate(two, 'sibling', 'add', { ml: 130 }, now + minute)
+  assert.ok(sibling.similar)
+  assert.equal(store.family().manual, null)
+  assert.throws(() => store.mutate(one, 'stale', 'next', plan, now + minute))
+  assert.equal(store.list().length, 3)
+})
+test('Общие настройки, личные переключатели, конфликт и отмена переноса', () => {
+  const store = fresh()
+  store.mutate(one, 'first', 'add', { ml: 120 }, now)
+  const s = store.snapshot(one, now, true)
+  const params = {
+    family: { ...s.family, interval: 185, volumes: [90, 100, 120, 190] },
+    personal: { ...s.personal, advance: true },
+  }
+  store.mutate(one, 'settings', 'settings', params, now)
+  assert.equal(store.family().interval, 185)
+  assert.equal(store.user(two).advance, false)
+  assert.throws(() => store.mutate(two, 'stale', 'settings', params, now))
+  store.mutate(
+    two,
+    'move',
+    'next',
+    { revision: store.family().revision, local: '2026-03-11 00:20', zone: defaults.zone },
+    now,
+  )
+  store.mutate(one, 'reset', 'reset', { revision: store.family().revision, zone: defaults.zone }, now)
+  assert.equal(due(now, store.family()), now + 185 * minute)
+  const updated = store.snapshot(two, now, true)
+  assert.throws(() =>
+    store.mutate(
+      two,
+      'invalid',
+      'settings',
+      { family: { ...updated.family, volumes: [90, 90, 120, 150] }, personal: updated.personal },
+      now,
+    ),
+  )
+})
+test('Суточная сводка, локальная полночь и средний интервал', () => {
+  const rows = [
+    { time: now, ml: 120 },
+    { time: now - day, ml: 90 },
+    { time: now - 2 * day, ml: 120 },
+  ]
+  assert.deepEqual(metrics(rows), { total: 330, count: 3, mean: 110, interval: 1440 })
+  assert.deepEqual(
+    summarize(rows, now, 'Europe/Moscow')
+      .slice(0, 2)
+      .map((d) => d.total),
+    [120, 90],
+  )
+  assert.equal(metrics([]).interval, null)
+  assert.equal(metrics(rows.slice(0, 1)).interval, null)
+})
+test('Webhook обрабатывается один раз, исключает чужих и группы', () => {
+  const store = fresh()
+  const event = {
+    update_id: 99,
+    message: { text: '/start', from: { id: 101 }, chat: { id: 101, type: 'private' } },
+  }
+  incoming(store, event, now)
+  incoming(store, event, now)
+  assert.equal(store.user(one).registered, true)
+  assert.equal(store.db.prepare('SELECT count(*) n FROM jobs').get().n, 1)
+  for (const [id, type] of [
+    [202, 'group'],
+    [303, 'private'],
+  ])
+    incoming(
+      store,
+      { update_id: 100, message: { text: '/start', from: { id }, chat: { id, type } } },
+      now,
+    )
+  assert.equal(store.user(two).registered, false)
+  assert.equal(store.db.prepare('SELECT count(*) n FROM jobs').get().n, 1)
+})
+function reminders() {
+  const store = fresh()
+  for (const uid of c.ids) store.put(uid, { ...store.user(uid), registered: true, advance: true })
+  store.put('family', { ...store.family(), repeat: true })
+  store.mutate(one, 'entry', 'add', { ml: 120 }, now)
+  return store
+}
+test('Предварительное, 429, независимая доставка, повтор и отсрочка', async () => {
+  const store = reminders()
+  let clock = now + 165 * minute
+  const hits = []
+  const worker = new Delivery(
+    store,
+    c.url,
+    async (method, body) => {
+      hits.push(body.chat_id)
+      if (hits.length === 3) throw new TelegramError(429, 30)
+      return {}
+    },
+    () => clock,
+  )
+  await worker.flush()
+  assert.deepEqual(hits, [one, two])
+  clock += 15 * minute
+  await worker.flush()
+  assert.deepEqual(hits, [one, two, one, two])
+  clock += 30000
+  await worker.flush()
+  assert.equal(hits[4], one)
+  clock += 60 * minute
+  await worker.flush()
+  assert.equal(hits.length, 7)
+  const revision = store.family().revision
+  store.mutate(one, 'snooze', 'snooze', { revision }, clock)
+  assert.equal(store.family().snoozeUntil, clock + 15 * minute)
+  assert.throws(() => store.mutate(two, 'stale', 'snooze', { revision }, clock))
+  worker.stop()
+})
+test('После перезапуска пропускаются устаревшие предупреждения и неопределённые доставки', async () => {
+  const store = reminders()
+  store.db.exec("UPDATE jobs SET status='sending' WHERE uid='101' AND kind='main'")
+  let count = 0
+  for (let i = 0; i < 2; i++) {
+    const worker = new Delivery(
+      store,
+      c.url,
+      async () => {
+        count++
+        throw Error()
+      },
+      () => now + 181 * minute,
+    )
+    await worker.flush()
+    worker.stop()
+  }
+  assert.equal(count, 1)
+  assert.equal(store.db.prepare("SELECT count(*) n FROM jobs WHERE status='uncertain'").get().n, 2)
+})
+test('Снимок V1, ошибка в конце импорта, повтор, копирование и восстановление SQLite', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'zhrat-'))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  const file = join(folder, 'test.sqlite')
+  const store = new Store(file, c.ids)
+  const save = (table, rows) => writeFileSync(join(folder, table + '.csv'), rows.join('\n'))
+  const time = new Date(now).toISOString()
+  save('Users', [
+    'telegram_user_id,chat_id,display_name,notifications_enabled,partner_updates_enabled,created_at_utc',
+    ...c.ids.map((id) => [id, id, 'Test' + id, true, false, time].join(',')),
+  ])
+  save('Settings', [
+    'key,value',
+    'interval,180',
+    'volumes,"[60,90,120,150]"',
+    'schedule,"{""revision"":1,""snoozeUntil"":null}"',
+  ])
+  save('Feedings', [
+    'id,fed_at_utc,volume_ml,created_by,created_at_utc,updated_at_utc,comment,source_update_id,deleted_at_utc',
+    ['f1', time, 90, one, time, time, '', 1, ''].join(','),
+    ['f2', time, 150, two, time, time, '', 2, time].join(','),
+  ])
+  const header =
+    'reminder_key,feeding_id,revision,recipient_id,scheduled_at_utc,status,attempts,sent_at_utc,last_error_code'
+  save('ReminderDeliveries', [header, 'f1/1/101/1,f1,1,101,bad,sent,1,bad,'])
+  assert.throws(() => importSheets(store, folder), /строка 2/)
+  assert.equal(store.list().length, 0)
+  save('ReminderDeliveries', [header, ['f1/1/101/1', 'f1', 1, 101, time, 'sent', 1, time, ''].join(',')])
+  const report = importSheets(store, folder)
+  assert.equal(report.active, 1)
+  assert.equal(report.deleted, 1)
+  assert.equal(store.user(one).registered, false)
+  assert.equal(importSheets(store, folder).alreadyImported, true)
+  assert.equal(store.db.prepare("SELECT status FROM jobs WHERE kind='main'").get().status, 'sent')
+  const copy = await makeBackup(file, c.ids)
+  store.db.close()
+  const target = join(folder, 'restored.sqlite')
+  restore(target, c.ids, copy)
+  assert.throws(() => restore(target, c.ids, copy))
+  const restored = new Store(target, c.ids)
+  assert.equal(restored.latest().ml, 90)
+  restored.db.close()
+})

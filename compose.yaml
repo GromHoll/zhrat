@@ -1,0 +1,52 @@
+services:
+  app:
+    image: ${COMPOSE_PROJECT_NAME}-app:latest
+    build:
+      context: ./v2
+      labels:
+        org.opencontainers.image.revision: ${ZHRAT_REVISION:-initial}
+        com.docker.compose.project: ${COMPOSE_PROJECT_NAME}
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN:?set BOT_TOKEN}
+      BOT_USERNAME: ${BOT_USERNAME:?set BOT_USERNAME}
+      ALLOWED_USER_IDS: ${ALLOWED_USER_IDS:?set ALLOWED_USER_IDS}
+      APP_BASE_URL: ${APP_BASE_URL:?set APP_BASE_URL}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:?set TELEGRAM_WEBHOOK_SECRET}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET}
+      DATABASE_PATH: /data/zhrat.sqlite
+      ZHRAT_REVISION: ${ZHRAT_REVISION:-initial}
+    volumes:
+      - journal:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      start_period: 12s
+      start_interval: 2s
+      timeout: 5s
+      retries: 3
+    logging: &logs
+      driver: local
+      options:
+        max-size: "5m"
+        max-file: "3"
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      APP_BASE_URL: ${APP_BASE_URL}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy_config:/config
+    logging: *logs
+volumes:
+  journal:
+  certificates:
+  caddy_config:

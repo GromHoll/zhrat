@@ -1,0 +1,8 @@
+node_modules/
+.clasp*.json
+.env*
+*.local.json
+*.secret.json
+client_secret*.json
+credentials*.json
+coverage/

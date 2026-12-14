@@ -97,6 +97,31 @@
   font-size: 21px;
   letter-spacing: -0.6px;
 }
+#z-app .schedulePreview {
+  font-size: 13px;
+}
+#z-app .schedulePreview .pair > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3px;
+}
+#z-app .schedulePreview .pair > div + div {
+  padding-left: 12px;
+  border-left: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+#z-app .schedulePreview b {
+  font-size: clamp(20px, 6cqw, 25px);
+  letter-spacing: -0.5px;
+  line-height: 1.2;
+}
+#z-app .schedulePreview p {
+  margin: 9px 0 0;
+}
+#z-app .schedulePreview summary {
+  padding: 10px 0;
+  margin-bottom: -8px;
+}
 #z-app .slots {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

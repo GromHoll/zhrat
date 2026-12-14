@@ -1,6 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dateLabel, dateTimeLabel, monthGrid, months, twoDigits, weekdays, when } from '../dist/dates.js'
+import {
+  dateLabel,
+  dateTimeLabel,
+  monthGrid,
+  months,
+  timeFromDigits,
+  twoDigits,
+  weekdays,
+  wheelValue,
+  when,
+} from '../dist/dates.js'
 import { instant, local, minute } from '../dist/domain.js'
 import { Store } from '../dist/store.js'
 import { incoming, Delivery } from '../dist/telegram.js'
@@ -20,6 +30,33 @@ test('Полночь по времени семьи, смена года и 24-�
     const time = midnight + (60 * h + 5) * minute
     assert.equal(when(time, zone, midnight), twoDigits(h) + ':05')
     assert.equal(instant(local(time, zone), zone), time)
+  }
+})
+
+test('Колёса времени проходят через ноль в обе стороны без потери точности', () => {
+  for (const count of [24, 60]) {
+    assert.equal(wheelValue(-1, count), count - 1)
+    assert.equal(wheelValue(count, count), 0)
+    for (let i = 0; i < count; i++) {
+      assert.equal(wheelValue(count + i, count), i)
+      assert.equal(wheelValue(2 * count + i, count), i)
+    }
+  }
+})
+
+test('С клавиатуры принимаются только часы 0–23 и минуты 0–59', () => {
+  assert.equal(timeFromDigits('0', '0'), '00:00')
+  assert.equal(timeFromDigits('7', '03'), '07:03')
+  assert.equal(timeFromDigits('23', '59'), '23:59')
+  for (const [h, m] of [
+    ['', '30'],
+    ['11', ''],
+    ['24', '00'],
+    ['12', '60'],
+    ['1a', '5'],
+    ['12', '002'],
+  ]) {
+    assert.equal(timeFromDigits(h, m), null)
   }
 })
 

@@ -23,47 +23,16 @@
   padding: 0 10px;
   white-space: nowrap;
 }
-#z-app .calendarField svg {
+#z-app .calendarField svg,
+#z-app .clockField svg {
   color: var(--green);
   width: 17px;
 }
-#z-app .clockField {
-  position: relative;
-}
-#z-app .clockField svg {
-  position: absolute;
-  width: 15px;
-  color: var(--green);
-  pointer-events: none;
-}
-#z-app .clockField svg:first-child {
-  left: calc(50% - 51px);
-}
-#z-app .clockField svg:last-child {
-  right: calc(50% - 51px);
-}
-#z-app .clockField select {
-  flex: 1;
-  border: 0;
-  appearance: none;
-  background: transparent;
-  padding: 0 3px;
-  text-align: left;
-  text-align-last: left;
-  font-size: 16px;
-}
-#z-app .clockField select:first-of-type {
-  text-align: right;
-  text-align-last: right;
-}
-#z-app .clockField select:hover {
-  background-color: var(--mint);
-}
-#z-app .clockField select:focus-visible,
 #z-app .calendar select:focus-visible {
   outline: 2px solid var(--green);
 }
-#z-app .calendar {
+#z-app .calendar,
+#z-app .timeDialog {
   color: var(--ink);
   background: var(--face);
   border: 0;
@@ -75,11 +44,109 @@
   overscroll-behavior: contain;
   box-shadow: 0 10px 40px #06191533;
 }
-#z-app .calendar::backdrop {
+#z-app .calendar::backdrop,
+#z-app .timeDialog::backdrop {
   background: #041f1bb3;
 }
-body:has(.calendar[open]) {
+body:has(.calendar[open], .timeDialog[open]) {
   overflow: hidden;
+}
+#z-app .timePicker {
+  padding: 12px 18px 18px;
+  display: grid;
+  gap: 12px;
+  text-align: center;
+}
+#z-app .timePicker h3 {
+  font-size: 19px;
+}
+#z-app .pickerMode {
+  width: 44px;
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--green);
+}
+#z-app .pickerMode svg {
+  width: 23px;
+  height: 23px;
+}
+#z-app .timeColumns {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
+  padding-inline: 8%;
+}
+#z-app .timeLabels {
+  color: var(--dim);
+  font-size: 14px;
+}
+#z-app .timeWheels:before {
+  content: '';
+  position: absolute;
+  inset: 40% 0;
+  border-radius: 14px;
+  background: var(--mint);
+  pointer-events: none;
+}
+#z-app .timeDigits:after,
+#z-app .timeWheels:after {
+  content: ':';
+  font-size: 28px;
+  font-weight: 650;
+  line-height: 1;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -55%);
+  color: var(--green);
+  pointer-events: none;
+}
+#z-app .timeWheel {
+  position: relative;
+  height: calc(5 * var(--tick));
+  padding-block: calc(2 * var(--tick));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  touch-action: pan-y;
+  user-select: none;
+  cursor: pointer;
+  mask-image: linear-gradient(transparent, #0009 18%, black 40% 60%, #0009 82%, transparent);
+}
+#z-app .timeWheel::-webkit-scrollbar {
+  display: none;
+}
+#z-app .timeWheel > div {
+  height: var(--tick);
+  line-height: var(--tick);
+  scroll-snap-align: center;
+  color: var(--dim);
+  font-size: 23px;
+}
+#z-app .timeWheel .picked {
+  color: var(--green);
+  font-weight: 700;
+  font-size: 32px;
+}
+#z-app .timeDigits input {
+  padding: 10px 0;
+  font-size: 32px;
+  text-align: center;
+  font-weight: 700;
+  color: var(--green);
+}
+#z-app .timeDigits input:focus-visible,
+#z-app .timeWheel:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+#z-app .timePicker .pair button {
+  min-height: 48px;
+  border-radius: 14px;
+  font-size: 16px;
 }
 #z-app .calendarBody {
   padding: 18px 12px 8px;

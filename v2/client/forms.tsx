@@ -4,16 +4,19 @@ import {
   automatic,
   due,
   instant,
+  integer,
   local,
   minute,
   shift,
   type Feeding,
   type Role,
+  type Schedule,
   type Snapshot,
 } from '../domain.js'
 import { url } from './network.js'
 import { dateTimeLabel, when } from '../dates.js'
 import { DateField, TimeField } from './date-time.js'
+import { schedulePreview } from '../nutrition.js'
 
 export type Save = (path: string, method: string, body: unknown) => void
 type Props = { state: Snapshot; save: Save; back: () => void }
@@ -23,23 +26,72 @@ export function duration(minutes: number) {
     .filter(Boolean)
     .join(' ')
 }
-function Minutes({ name, label, value }: { name: string; label: string; value: number }) {
-  const [minutes, set] = useState(value)
+type MinutesProps = { label: string; value: number; onChange: (minutes: number) => void }
+function Minutes({ label, value, onChange }: MinutesProps) {
   return (
     <label>
       {label}, мин
       <input
-        name={name}
         type="number"
         inputMode="numeric"
         min="1"
         max="1440"
         required
-        defaultValue={value}
-        onInput={(e) => set(e.currentTarget.valueAsNumber)}
+        value={Number.isNaN(value) ? '' : value}
+        onInput={(e) => onChange(e.currentTarget.valueAsNumber)}
       />
-      <small>{minutes > 0 && minutes <= 1440 ? duration(minutes) : 'От 1 до 1440 мин'}</small>
+      <small>{integer(value, 1440) ? duration(value) : 'От 1 до 1440 мин'}</small>
     </label>
+  )
+}
+const averageCount = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 })
+
+function SchedulePreview({ preview }: { preview: ReturnType<typeof schedulePreview> }) {
+  if (preview.error !== null)
+    return (
+      <p class="sub" role="status">
+        {preview.error}
+      </p>
+    )
+  const { start, hasFirst, total, perDay, daily, each, reason } = preview
+  return (
+    <section class="result schedulePreview" aria-label="Прогноз по расписанию">
+      <div role="status" aria-atomic="true">
+        <div class="pair">
+          <div>
+            Кормлений в сутки
+            <b>
+              {total % 7 !== 0 && '≈ '}
+              {averageCount.format(perDay)}
+            </b>
+          </div>
+          <div>
+            Средняя порция<b>{each ? '≈ ' + each + ' мл' : '—'}</b>
+          </div>
+        </div>
+        <p>Среднее за неделю{daily ? ' при ориентире ' + daily + ' мл в сутки.' : '.'}</p>
+        {!daily && <p>{reason}</p>}
+        {daily && !each && <p>Порция вне диапазона 1–240 мл. Проверьте интервалы и ориентир.</p>}
+      </div>
+      <details>
+        <summary>Как считали</summary>
+        <p>
+          {hasFirst
+            ? 'Считаем от первого кормления сегодня'
+            : 'Сегодня записей ещё нет. Считаем от текущего времени'}{' '}
+          ({start}). Интервал зависит от времени начала каждого кормления. Разовые переносы не учитываем.
+        </p>
+        <p>
+          Кормлений за 7 суток — {total}. На главной расчёт только на сегодня, поэтому значения могут
+          отличаться.
+        </p>
+        {daily && each && (
+          <p>
+            {daily} мл × 7 ÷ {total} ≈ {each} мл за раз. Это ориентир для сравнения.
+          </p>
+        )}
+      </details>
+    </section>
   )
 }
 export function SettingsForm({
@@ -53,6 +105,15 @@ export function SettingsForm({
   const { family: f, personal: p } = initial
   const [parents, setParents] = useState(f.parents)
   const [resetAssignee, setResetAssignee] = useState(f.resetAssignee)
+  const [snooze, setSnooze] = useState(f.snooze)
+  const [schedule, setSchedule] = useState<Schedule>({
+    interval: f.interval,
+    nightMinutes: f.nightMinutes,
+    nightStart: f.nightStart,
+    nightEnd: f.nightEnd,
+    zone: f.zone,
+  })
+  const preview = schedulePreview(state, schedule)
   function choose(role: Role, id: string) {
     const other = state.accounts.find((account) => account.id !== id)
     if (!id || !other) return setParents(null)
@@ -97,13 +158,9 @@ export function SettingsForm({
             version: state.family.version,
             parents,
             resetAssignee,
-            zone: fields.get('zone'),
-            interval: Number(fields.get('interval')),
-            nightMinutes: Number(fields.get('nightMinutes')),
-            nightStart: fields.get('start'),
-            nightEnd: fields.get('end'),
+            ...schedule,
             volumes: fields.getAll('ml').map(Number),
-            snooze: Number(fields.get('snooze')),
+            snooze,
             repeat: fields.has('repeat'),
           }
           const personal = {
@@ -171,14 +228,30 @@ export function SettingsForm({
           </p>
           <h3>Интервалы кормлений</h3>
           <div class="pair">
-            <Minutes label="Днём" name="interval" value={f.interval} />
-            <Minutes label="Ночью" name="nightMinutes" value={f.nightMinutes} />
+            <Minutes
+              label="Днём"
+              value={schedule.interval}
+              onChange={(interval) => setSchedule({ ...schedule, interval })}
+            />
+            <Minutes
+              label="Ночью"
+              value={schedule.nightMinutes}
+              onChange={(nightMinutes) => setSchedule({ ...schedule, nightMinutes })}
+            />
           </div>
           <div class="pair">
-            <TimeField label="Начало ночи" name="start" defaultValue={f.nightStart} />
-            <TimeField label="Конец ночи" name="end" defaultValue={f.nightEnd} />
+            <TimeField
+              label="Начало ночи"
+              value={schedule.nightStart}
+              onChange={(nightStart) => setSchedule({ ...schedule, nightStart })}
+            />
+            <TimeField
+              label="Конец ночи"
+              value={schedule.nightEnd}
+              onChange={(nightEnd) => setSchedule({ ...schedule, nightEnd })}
+            />
           </div>
-          <p class="sub">Считаем от начала кормления по времени семьи.</p>
+          <SchedulePreview preview={preview} />
           <h3>Быстрые объёмы, мл</h3>
           <div class="volumes">
             {f.volumes.map((value, i) => (
@@ -196,13 +269,16 @@ export function SettingsForm({
           </div>
           <label>
             Часовой пояс
-            <select name="zone" defaultValue={f.zone}>
+            <select
+              value={schedule.zone}
+              onChange={(e) => setSchedule({ ...schedule, zone: e.currentTarget.value })}
+            >
               {zones.map((zone) => (
                 <option key={zone}>{zone}</option>
               ))}
             </select>
           </label>
-          <Minutes label="Отсрочка" name="snooze" value={f.snooze} />
+          <Minutes label="Отсрочка" value={snooze} onChange={setSnooze} />
           <label class="settings-row">
             Повторить через час
             <input name="repeat" type="checkbox" defaultChecked={f.repeat} />
@@ -243,7 +319,7 @@ export function SettingsForm({
             </button>
           </div>
         )}
-        <button class="action" disabled={changed}>
+        <button class="action" disabled={changed || !!preview.error}>
           Сохранить настройки
         </button>
         <button class="link" type="button" onClick={back}>

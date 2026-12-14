@@ -12,6 +12,7 @@ export const defaults = {
   resetAssignee: false,
 }
 export type Settings = typeof defaults
+export type Schedule = Pick<Settings, 'zone' | 'interval' | 'nightMinutes' | 'nightStart' | 'nightEnd'>
 export type Role = 'mom' | 'dad'
 export type Parents = Record<Role, string>
 export type Account = { id: string; name: string; enabled: boolean; self: boolean }
@@ -63,6 +64,13 @@ export function check(ok: unknown, message = 'Проверьте введённ�
 export function integer(n: unknown, max = Number.MAX_SAFE_INTEGER): n is number {
   return typeof n === 'number' && Number.isSafeInteger(n) && n > 0 && n <= max
 }
+export function scheduleError({ interval, nightMinutes, nightStart, nightEnd }: Schedule) {
+  if (!integer(interval, 1440) || !integer(nightMinutes, 1440))
+    return 'Укажите оба интервала в целых минутах от 1 до 1440.'
+  if (![nightStart, nightEnd].every((t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)))
+    return 'Проверьте границы ночи.'
+  return nightStart === nightEnd ? 'Начало и конец ночи должны различаться.' : ''
+}
 export function settings(input: Settings): Settings {
   const { zone, interval, nightMinutes, nightStart, nightEnd, volumes, snooze, repeat, resetAssignee } =
     input
@@ -70,15 +78,9 @@ export function settings(input: Settings): Settings {
     typeof zone === 'string' && (zone === 'UTC' || Intl.supportedValuesOf('timeZone').includes(zone)),
     'Проверьте часовой пояс.',
   )
-  check(
-    integer(interval, 1440) && integer(nightMinutes, 1440) && integer(snooze, 1440),
-    'Укажите от 1 до 1440 минут.',
-  )
-  check(
-    [nightStart, nightEnd].every((t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)) &&
-      nightStart !== nightEnd,
-    'Проверьте границы ночи.',
-  )
+  const error = scheduleError(input)
+  check(!error, error)
+  check(integer(snooze, 1440), 'Укажите от 1 до 1440 минут.')
   check(
     Array.isArray(volumes) &&
       volumes.length === 4 &&
@@ -124,7 +126,7 @@ export function instant(input: string, zone: string) {
   check(matches.size === 1, 'Это местное время пропущено или неоднозначно. Выберите другое время.')
   return [...matches][0]
 }
-export function automatic(time: number, s: Settings) {
+export function automatic(time: number, s: Schedule) {
   const at = local(time, s.zone).slice(11)
   const night =
     s.nightStart < s.nightEnd

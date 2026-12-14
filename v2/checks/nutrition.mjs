@@ -5,7 +5,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defaults, instant, shift } from '../dist/domain.js'
-import { dailyGuide, emptyProfile, nutrition, updateProfile } from '../dist/nutrition.js'
+import {
+  dailyGuide,
+  emptyProfile,
+  nutrition,
+  schedulePreview,
+  updateProfile,
+} from '../dist/nutrition.js'
 import { Store } from '../dist/store.js'
 import { makeApp } from '../dist/api.js'
 import { config } from '../dist/auth.js'
@@ -111,6 +117,61 @@ test('Полночь, пропущенное начало дня и крайни
     assert.equal(r.daily, 840)
     assert.equal(r.each, null)
     assert.deepEqual(r.closest, [])
+  }
+})
+test('Прогноз на неделю продолжает расписание через полночь и округляет только итоговую порцию', () => {
+  const current = state()
+  const baseline = nutrition(current)
+  const estimate = schedulePreview(current, defaults)
+  assert.equal(estimate.start, '02:45')
+  assert.equal(estimate.hasFirst, true)
+  assert.equal(estimate.total, 52)
+  assert.equal(estimate.perDay, 52 / 7)
+  assert.equal(estimate.daily, 840)
+  assert.equal(estimate.each, 113)
+  const crossing = schedulePreview(current, { ...defaults, nightStart: '22:30', nightEnd: '07:00' })
+  assert.deepEqual([crossing.total, crossing.perDay, crossing.each], [49, 7, 120])
+  const shorter = schedulePreview(current, { ...defaults, nightMinutes: 180 })
+  assert.deepEqual([shorter.total, shorter.perDay, shorter.each], [56, 8, 105])
+  const longer = schedulePreview(current, { ...defaults, interval: 240 })
+  assert.deepEqual([longer.total, longer.perDay, longer.each], [42, 6, 140])
+  assert.deepEqual(nutrition(current), baseline)
+  assert.equal(baseline.each, 120)
+})
+test('Без записей доступен прогноз от текущего времени, без ориентира видна только частота', () => {
+  const manual = profile({ mode: 'manual', manual: 750, grams: undefined })
+  const draft = { ...defaults, nightMinutes: 180 }
+  const estimate = schedulePreview(state({ recent: [], profile: manual }), draft)
+  assert.deepEqual(
+    [estimate.start, estimate.hasFirst, estimate.perDay, estimate.each],
+    ['19:00', false, 8, 94],
+  )
+  const noGuide = schedulePreview(state({ profile: emptyProfile(), recent: [] }), draft)
+  assert.equal(noGuide.perDay, 8)
+  assert.equal(noGuide.each, null)
+  assert.match(noGuide.reason, /профиле/)
+  const noWeight = schedulePreview(state({ profile: profile({ grams: undefined }) }), draft)
+  assert.equal(noWeight.each, null)
+  assert.match(noWeight.reason, /взвешивание/)
+  const changedZone = schedulePreview(state(), { ...draft, zone: 'UTC' })
+  assert.equal(changedZone.start, '12:00')
+})
+test('Прогноз скрыт для незаполненных полей, а порция ограничена как на главной', () => {
+  for (const change of [
+    { interval: NaN },
+    { interval: 0 },
+    { nightMinutes: 1.5 },
+    { nightMinutes: 1441 },
+    { nightEnd: '00:00' },
+  ]) {
+    const result = schedulePreview(state(), { ...defaults, ...change })
+    assert.ok(result.error)
+    assert.equal(result.perDay, undefined)
+  }
+  for (const interval of [1, 1440]) {
+    const result = schedulePreview(state(), { ...defaults, interval, nightMinutes: interval })
+    assert.equal(result.perDay, 1440 / interval)
+    assert.equal(result.each, null)
   }
 })
 test('Прошлые дни используют вес и режим на дату, без переноса будущих измерений', () => {

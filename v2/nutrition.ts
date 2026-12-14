@@ -1,4 +1,14 @@
-import { automatic, check, integer, local, shift, type Snapshot } from './domain.js'
+import {
+  automatic,
+  check,
+  day,
+  integer,
+  local,
+  scheduleError,
+  shift,
+  type Schedule,
+  type Snapshot,
+} from './domain.js'
 
 export type Weight = { date: string; grams: number }
 export type Rule = {
@@ -111,11 +121,45 @@ export function dailyGuide(p: Profile, date: string) {
   }
   return { rule, weight, daily, factor, reason }
 }
+function portion(average: number) {
+  return average >= 1 && average <= 240 ? Math.round(average) : null
+}
+
+function firstToday(recent: Snapshot['recent'], now: number, zone: string, today: string) {
+  return recent.findLast((r) => r.time <= now && local(r.time, zone).startsWith(today))
+}
+
+export function schedulePreview(
+  { recent, now, profile }: Pick<Snapshot, 'recent' | 'now' | 'profile'>,
+  schedule: Schedule,
+) {
+  const error = scheduleError(schedule)
+  if (error) return { error } as const
+  const today = local(now, schedule.zone).slice(0, 10)
+  const first = firstToday(recent, now, schedule.zone, today)
+  const start = first?.time ?? now
+  const { daily, reason, rule } = dailyGuide(profile, today)
+  // Follow one continuous schedule. Midnight never resets the interval in progress.
+  const end = start + 7 * day
+  let total = 0
+  for (let time = start; time < end; time = automatic(time, schedule)) total++
+  return {
+    error: null,
+    start: local(start, schedule.zone).slice(11),
+    hasFirst: !!first,
+    total,
+    perDay: total / 7,
+    daily,
+    each: daily ? portion((daily * 7) / total) : null,
+    reason: rule.mode === 'off' ? 'Для расчёта порции включите ориентир в профиле малыша.' : reason,
+  }
+}
+
 export function nutrition({ family, recent, profile, now }: Snapshot) {
   const today = local(now, family.zone).slice(0, 10)
   const guide = dailyGuide(profile, today)
   const slots: string[] = []
-  const first = recent.findLast((r) => r.time <= now && local(r.time, family.zone).startsWith(today))
+  const first = firstToday(recent, now, family.zone, today)
   if (guide.daily && first) {
     for (
       let time = first.time;
@@ -128,7 +172,7 @@ export function nutrition({ family, recent, profile, now }: Snapshot) {
   const average = guide.daily && slots.length ? guide.daily / slots.length : 0
   const [hours, minutes] = (slots[0] ?? '00:00').split(':').map(Number)
   const lateStart = hours * 60 + minutes >= Math.max(family.interval, family.nightMinutes)
-  const each = !lateStart && average >= 1 && average <= 240 ? Math.round(average) : null
+  const each = lateStart ? null : portion(average)
   const distances = family.volumes.map((v) => Math.abs(v - average))
   const closest = each ? family.volumes.filter((_, i) => distances[i] === Math.min(...distances)) : []
   return { ...guide, slots, each, closest, lateStart }

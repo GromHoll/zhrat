@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-preact'
+import { CalendarDays, Clock3, ChevronLeft, ChevronRight } from 'lucide-preact'
 import { dateLabel, monthGrid, months, twoDigits, weekdays } from '../dates.js'
 import { shift } from '../domain.js'
+import { TimePicker } from './time-picker.js'
 
 type Field = {
   label: string
@@ -24,34 +25,45 @@ function useField({ value, defaultValue = '', onChange }: Field) {
 
 export function TimeField(props: Field) {
   const [time, change] = useField(props)
-  const [hour, minute] = time.split(':')
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [open, setOpen] = useState(false)
   return (
-    <div class="dateTimeField" role="group" aria-label={props.label}>
+    <div class="dateTimeField">
       {props.label}
       {props.name && <input type="hidden" name={props.name} value={time} />}
-      <div class="clockField">
-        <ChevronDown aria-hidden="true" />
-        <select
-          aria-label={props.label + ', часы'}
-          value={hour}
-          onChange={(e) => change(e.currentTarget.value + ':' + minute)}
-        >
-          {Array.from({ length: 24 }, (_, i) => (
-            <option key={i}>{twoDigits(i)}</option>
-          ))}
-        </select>
-        <span aria-hidden="true">:</span>
-        <select
-          aria-label={props.label + ', минуты'}
-          value={minute}
-          onChange={(e) => change(hour + ':' + e.currentTarget.value)}
-        >
-          {Array.from({ length: 60 }, (_, i) => (
-            <option key={i}>{twoDigits(i)}</option>
-          ))}
-        </select>
-        <ChevronDown aria-hidden="true" />
-      </div>
+      <button
+        type="button"
+        class="clockField"
+        aria-haspopup="dialog"
+        aria-label={props.label + ', ' + time}
+        onClick={() => {
+          dialog.current!.showModal()
+          setOpen(true)
+        }}
+      >
+        <Clock3 aria-hidden="true" />
+        {time}
+      </button>
+      <dialog
+        ref={dialog}
+        class="timeDialog"
+        aria-label={props.label}
+        onClose={() => setOpen(false)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close()
+        }}
+      >
+        {open && (
+          <TimePicker
+            label={props.label}
+            time={time}
+            finish={(value) => {
+              dialog.current!.close()
+              if (value) change(value)
+            }}
+          />
+        )}
+      </dialog>
     </div>
   )
 }

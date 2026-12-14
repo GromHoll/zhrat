@@ -2,6 +2,7 @@ import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ChartNoAxesColumn, History as HistoryIcon, House, Moon, Settings2, Sun } from 'lucide-preact'
 import { local, type Feeding, type Snapshot, type Outcome } from '../domain.js'
+import { dateTimeLabel } from '../dates.js'
 import { login, request, send, url, second, ApiError, type Write } from './network.js'
 import { EntryForm, NextForm, SettingsForm, type Save } from './forms.js'
 import { History, Quick, Summary, Timer, type Edit } from './journal.js'
@@ -9,6 +10,7 @@ import { Guide, ProfileForm, Weights, WeightChart } from './profile.js'
 import { nutrition } from '../nutrition.js'
 import './app.css'
 import './nutrition.css'
+import './date-time.css'
 
 type Page =
   'home' | 'history' | 'stats' | 'settings' | 'next' | 'entry' | 'guide' | 'profile' | 'weights'
@@ -71,7 +73,11 @@ function App() {
         setMode(theme())
         const tg = window.Telegram?.WebApp
         tg?.onEvent('themeChanged', () => setMode(theme()))
-        tg?.BackButton.onClick(() => backAction.current())
+        tg?.BackButton.onClick(() => {
+          const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')
+          if (dialog) dialog.close()
+          else backAction.current()
+        })
         events = new EventSource(url('events'))
         events.onmessage = (e) => {
           if (Number(e.data) !== generation.current) void refresh()
@@ -243,7 +249,7 @@ function App() {
             {conflict && state ? (
               <>
                 <p>
-                  {local(conflict.time, state.family.zone)} · {conflict.ml} мл · {conflict.note}
+                  {dateTimeLabel(conflict.time, state.family.zone)} · {conflict.ml} мл · {conflict.note}
                 </p>
                 <button
                   onClick={() => {

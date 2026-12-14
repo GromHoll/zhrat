@@ -12,6 +12,8 @@ import {
   type Snapshot,
 } from '../domain.js'
 import { url } from './network.js'
+import { dateTimeLabel, when } from '../dates.js'
+import { DateField, TimeField } from './date-time.js'
 
 export type Save = (path: string, method: string, body: unknown) => void
 type Props = { state: Snapshot; save: Save; back: () => void }
@@ -20,16 +22,6 @@ export function duration(minutes: number) {
   return [n >= 60 ? Math.floor(n / 60) + ' ч' : '', n % 60 || !n ? (n % 60) + ' мин' : '']
     .filter(Boolean)
     .join(' ')
-}
-export function when(t: number, zone: string, now: number) {
-  const date = local(t, zone)
-  const today = local(now, zone).slice(0, 10)
-  if (date.startsWith(today)) return date.slice(11)
-  return (
-    (date.startsWith(shift(today, 1)) ? 'Завтра' : date.slice(0, 10).split('-').reverse().join('.')) +
-    ' ' +
-    date.slice(11)
-  )
 }
 function Minutes({ name, label, value }: { name: string; label: string; value: number }) {
   const [minutes, set] = useState(value)
@@ -183,14 +175,8 @@ export function SettingsForm({
             <Minutes label="Ночью" name="nightMinutes" value={f.nightMinutes} />
           </div>
           <div class="pair">
-            <label>
-              Начало ночи
-              <input name="start" type="time" required defaultValue={f.nightStart} />
-            </label>
-            <label>
-              Конец ночи
-              <input name="end" type="time" required defaultValue={f.nightEnd} />
-            </label>
+            <TimeField label="Начало ночи" name="start" defaultValue={f.nightStart} />
+            <TimeField label="Конец ночи" name="end" defaultValue={f.nightEnd} />
           </div>
           <p class="sub">Считаем от начала кормления по времени семьи.</p>
           <h3>Быстрые объёмы, мл</h3>
@@ -317,10 +303,7 @@ export function NextForm({ state, save, back }: Props) {
               <option value={tomorrow}>Завтра</option>
             </select>
           </label>
-          <label>
-            Время
-            <input type="time" value={time} onInput={(e) => setTime(e.currentTarget.value)} />
-          </label>
+          <TimeField label="Время" value={time} onChange={setTime} />
         </div>
         <div class="steps">
           {[-10, 10, 20].map((n) => (
@@ -411,20 +394,13 @@ export function EntryForm({
             defaultValue={row?.ml ?? amount}
           />
         </label>
-        <label>
-          Дата
-          <input
-            name="date"
-            type="date"
-            max={local(state.now, zone).slice(0, 10)}
-            required
-            defaultValue={date ?? start.slice(0, 10)}
-          />
-        </label>
-        <label>
-          Начало кормления
-          <input name="time" type="time" required defaultValue={start.slice(11)} />
-        </label>
+        <DateField
+          label="Дата"
+          name="date"
+          today={local(state.now, zone).slice(0, 10)}
+          defaultValue={date ?? start.slice(0, 10)}
+        />
+        <TimeField label="Начало кормления" name="time" defaultValue={start.slice(11)} />
         <label>
           Комментарий
           <textarea name="note" maxLength={500} rows={2} defaultValue={row?.note} />
@@ -440,7 +416,7 @@ export function EntryForm({
         )}
         {confirm && row && (
           <div class="notice" role="alert">
-            Удалить {row.ml} мл за {start}?
+            Удалить {row.ml} мл за {dateTimeLabel(row.time, zone)}?
             <button
               type="button"
               class="danger"

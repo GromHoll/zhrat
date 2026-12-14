@@ -173,7 +173,4 @@
   #z-app .comparison .reference {
     font-size: 12px;
   }
-  #z-app .pair:has(input[type='date']) {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }

@@ -93,7 +93,7 @@ const formatters = new Map<string, Intl.DateTimeFormat>()
 export function local(time: number, zone: string) {
   let formatter = formatters.get(zone)
   if (!formatter) {
-    formatter = new Intl.DateTimeFormat('sv-SE', {
+    formatter = new Intl.DateTimeFormat('ru-RU', {
       timeZone: zone,
       year: 'numeric',
       month: '2-digit',
@@ -104,7 +104,9 @@ export function local(time: number, zone: string) {
     })
     formatters.set(zone, formatter)
   }
-  return formatter.format(time)
+  // Keep the API and storage representation independent of locale punctuation and field order.
+  const parts = Object.fromEntries(formatter.formatToParts(time).map(({ type, value }) => [type, value]))
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`
 }
 export function shift(date: string, days: number) {
   return new Date(Date.parse(date + 'T00:00Z') + day * days).toISOString().slice(0, 10)

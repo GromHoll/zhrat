@@ -25,7 +25,9 @@ import {
   type Feeding,
   type Snapshot,
 } from '../domain.js'
-import { duration, when, type Save } from './forms.js'
+import { duration, type Save } from './forms.js'
+import { dateLabel, when } from '../dates.js'
+import { DateField } from './date-time.js'
 import { request } from './network.js'
 export type Edit = (row?: Feeding, date?: string) => void
 const plural = new Intl.PluralRules('ru')
@@ -34,11 +36,7 @@ function count(n: number) {
   return n + ' ' + (form === 'one' ? 'кормление' : form === 'few' ? 'кормления' : 'кормлений')
 }
 function dateName(date: string, today: string) {
-  return date === today
-    ? 'Сегодня'
-    : date === shift(today, -1)
-      ? 'Вчера'
-      : date.slice(5).split('-').reverse().join('.')
+  return date === today ? 'Сегодня' : date === shift(today, -1) ? 'Вчера' : dateLabel(date).slice(0, 5)
 }
 type TimerProps = {
   state: Snapshot
@@ -430,20 +428,15 @@ export function History({
         </button>
       </div>
       <div class="row">
-        <button class="link" aria-label="Предыдущий день" onClick={() => setDate(shift(date, -1))}>
+        <button
+          class="link"
+          aria-label="Предыдущий день"
+          disabled={date <= '1900-01-01'}
+          onClick={() => setDate(shift(date, -1))}
+        >
           <ChevronLeft />
         </button>
-        <input
-          class="date"
-          aria-label="День журнала"
-          type="date"
-          max={today}
-          value={date}
-          onChange={(e) => {
-            const d = e.currentTarget.value
-            if (d && d <= today) setDate(d)
-          }}
-        />
+        <DateField compact label="День журнала" today={today} value={date} onChange={setDate} />
         <button
           class="link"
           aria-label="Следующий день"

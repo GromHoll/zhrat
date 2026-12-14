@@ -3,9 +3,10 @@ import { ChevronRight, Plus, Scale, Users } from 'lucide-preact'
 import { local, shift, type Snapshot } from '../domain.js'
 import { inactive, nutrition, type Rule, type Weight } from '../nutrition.js'
 import type { Save } from './forms.js'
+import { dateLabel } from '../dates.js'
+import { DateField } from './date-time.js'
 
 type Props = { state: Snapshot; save: Save; back: () => void; pending: boolean }
-const dateLabel = (date: string) => date.split('-').reverse().join('.')
 const dayOf = ({ now, family }: Snapshot) => local(now, family.zone).slice(0, 10)
 function WeightFields({
   birth,
@@ -20,17 +21,13 @@ function WeightFields({
 }) {
   return (
     <div class="pair">
-      <label>
-        Дата замера
-        <input
-          name="date"
-          type="date"
-          min={birth}
-          max={today}
-          defaultValue={row?.date ?? today}
-          required
-        />
-      </label>
+      <DateField
+        label="Дата замера"
+        name="date"
+        min={birth}
+        today={today}
+        defaultValue={row?.date ?? today}
+      />
       <label>
         Вес, г
         <input
@@ -95,16 +92,7 @@ export function ProfileForm({ state, save, back, pending, weights }: Props & { w
             Общий для обоих родителей
           </div>
           <div class="pair">
-            <label>
-              Дата рождения
-              <input
-                type="date"
-                value={birth}
-                required
-                max={today}
-                onInput={(e) => setBirth(e.currentTarget.value)}
-              />
-            </label>
+            <DateField label="Дата рождения" value={birth} today={today} onChange={setBirth} />
             <label>
               При рождении, г
               <input
@@ -207,7 +195,8 @@ export function ProfileForm({ state, save, back, pending, weights }: Props & { w
           )}
         </section>
         {changed && <Conflict reload={back} />}
-        <button class="action" disabled={changed || pending}>
+        {!birth && <p class="sub">Для сохранения профиля укажите дату рождения.</p>}
+        <button class="action" disabled={changed || pending || !birth}>
           Сохранить профиль
         </button>
         <button class="link" type="button" onClick={back}>

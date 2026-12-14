@@ -1,4 +1,5 @@
-import { check, due, local, minute, Problem, receivesReminder } from './domain.js'
+import { check, due, minute, Problem, receivesReminder } from './domain.js'
+import { dateTimeLabel } from './dates.js'
 import { accountName, type Config, type TelegramUser } from './auth.js'
 import type { Data, Job, Store } from './store.js'
 
@@ -98,7 +99,7 @@ export function incoming(store: Store, input: Data, now: number) {
       try {
         check(receivesReminder(f, uid), 'Напоминание уже неактуально.', 409)
         store.snooze(f, Number(cb.data.split(':')[1]), now)
-        text = 'Напоминание отложено до ' + local(f.snoozeUntil!, f.zone) + '.'
+        text = 'Напоминание отложено до ' + dateTimeLabel(f.snoozeUntil!, f.zone) + '.'
       } catch (error) {
         if (!(error instanceof Problem)) throw error
         text = error.message
@@ -119,14 +120,14 @@ export function incoming(store: Store, input: Data, now: number) {
       const last = store.latest()
       text = last
         ? 'Последнее кормление ' +
-          local(last.time, f.zone) +
+          dateTimeLabel(last.time, f.zone) +
           ', ' +
           last.ml +
           ' мл. Следующее ' +
-          local(due(last.time, f), f.zone) +
+          dateTimeLabel(due(last.time, f), f.zone) +
           '.'
         : 'В журнале ещё нет кормлений.'
-      if (f.snoozeUntil) text += ' Напоминание отложено до ' + local(f.snoozeUntil, f.zone) + '.'
+      if (f.snoozeUntil) text += ' Напоминание отложено до ' + dateTimeLabel(f.snoozeUntil, f.zone) + '.'
       if (f.assigned) text += f.assigned === 'mom' ? ' Кормит мама.' : ' Кормит папа.'
     } else if (command === '/feed') text = 'Записать кормление в общий журнал'
     store.enqueue(key, uid, 'message', now, 0, text)
@@ -190,7 +191,7 @@ export class Delivery {
         .prepare('SELECT ml,time FROM feedings WHERE id=? AND deleted IS NULL')
         .get(job.body)
       if (!row || !user.partner || !user.registered) return
-      text = 'Новая запись · ' + local(Number(row.time), f.zone) + ' · ' + row.ml + ' мл'
+      text = 'Новая запись · ' + dateTimeLabel(Number(row.time), f.zone) + ' · ' + row.ml + ' мл'
     }
     if (job.revision) {
       const last = this.store.latest()
@@ -207,11 +208,12 @@ export class Delivery {
       if (job.kind === 'repeat' && !f.repeat) return
       const title =
         job.kind === 'advance'
-          ? 'Следующее кормление ' + local(target, f.zone)
+          ? 'Следующее кормление ' + dateTimeLabel(target, f.zone)
           : job.kind === 'repeat'
             ? 'Повторное напоминание'
             : 'Напоминание о кормлении'
-      text = title + '\nПоследнее кормление · ' + local(last.time, f.zone) + ' · ' + last.ml + ' мл'
+      text =
+        title + '\nПоследнее кормление · ' + dateTimeLabel(last.time, f.zone) + ' · ' + last.ml + ' мл'
       if (job.kind !== 'advance')
         keyboard.push([
           { text: 'Отложить на ' + f.snooze + ' мин', callback_data: 'snooze:' + f.revision },

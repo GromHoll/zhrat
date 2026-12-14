@@ -285,9 +285,12 @@ function reminders() {
   store.mutate(one, 'entry', 'add', { ml: 120 }, now)
   return store
 }
-function roles(store, parents = { mom: two, dad: one }) {
+function changeSettings(store, changes) {
   const { family, personal } = store.snapshot(one, now, true)
-  store.mutate(one, randomUUID(), 'settings', { family: { ...family, parents }, personal }, now)
+  store.mutate(one, randomUUID(), 'settings', { family: { ...family, ...changes }, personal }, now)
+}
+function roles(store, parents = { mom: two, dad: one }) {
+  changeSettings(store, { parents })
 }
 function assignment(store, role) {
   const { revision, assignmentVersion } = store.family()
@@ -345,9 +348,49 @@ test('Два сеанса назначают партнёра, снимают в
   assert.equal((await assign(b, assignment(store, null))).statusCode, 200)
   assert.equal((await assign(a, payload, key)).json().state.family.assigned, null)
 })
-test('Перенос и правки сохраняют выбор, смена последней записи сбрасывает его', () => {
+test('По умолчанию новая запись сохраняет выбор или его отсутствие, включая старую базу', () => {
   const store = reminders()
   roles(store)
+  assert.equal(store.family().resetAssignee, false)
+  store.mutate(two, 'unassigned', 'add', { ml: 100 }, now + minute)
+  assert.equal(store.family().assigned, null)
+  store.mutate(two, 'select', 'assign', assignment(store, 'dad'), now + minute)
+  const { resetAssignee, ...legacy } = store.family()
+  store.put('family', legacy)
+  assert.equal(store.snapshot(one, now + minute, true).family.resetAssignee, false)
+  store.mutate(two, 'feed', 'add', { ml: 90 }, now + 2 * minute)
+  assert.equal(store.family().assigned, 'dad')
+  store.mutate(one, 'feedAgain', 'add', { ml: 110 }, now + 3 * minute)
+  assert.equal(store.family().assigned, 'dad')
+  store.db.close()
+})
+test('Режим общий, проверяется сервером и не сбивается при сохранении из старого клиента', () => {
+  const store = reminders()
+  roles(store)
+  store.mutate(one, 'choose', 'assign', assignment(store, 'mom'), now)
+  const before = store.snapshot(two, now, true)
+  for (const resetAssignee of [null, 'false', 1]) {
+    assert.throws(() => changeSettings(store, { resetAssignee }), { status: 400 })
+  }
+  changeSettings(store, { resetAssignee: true })
+  const { family, personal } = store.snapshot(two, now, true)
+  assert.equal(family.resetAssignee, true)
+  assert.equal(family.assigned, 'mom')
+  assert.equal(family.revision, before.family.revision)
+  assert.equal(family.version, before.family.version + 1)
+  assert.throws(() => store.mutate(two, 'stale', 'settings', before, now), { status: 409 })
+  const { resetAssignee, ...legacy } = family
+  store.mutate(two, 'old', 'settings', { family: { ...legacy, snooze: 20 }, personal }, now)
+  assert.equal(store.family().resetAssignee, true)
+  changeSettings(store, { resetAssignee: false })
+  store.mutate(two, 'feed', 'add', { ml: 110 }, now + minute)
+  assert.equal(store.family().assigned, 'mom')
+  store.db.close()
+})
+test('В режиме сброса перенос и правки сохраняют выбор, смена последней записи сбрасывает его', () => {
+  const store = reminders()
+  roles(store)
+  changeSettings(store, { resetAssignee: true })
   store.mutate(one, 'assign', 'assign', assignment(store, 'mom'), now)
   store.mutate(
     two,
@@ -369,7 +412,7 @@ test('Перенос и правки сохраняют выбор, смена �
   assert.equal(store.family().assigned, null)
   store.db.close()
 })
-test('Назначение фильтрует предупреждение, основное, повтор и отсрочку, затем снова получают оба', async (t) => {
+test('Напоминания после записи идут выбранному родителю, а в режиме сброса снова обоим', async (t) => {
   const store = reminders()
   roles(store)
   store.mutate(one, 'assign', 'assign', assignment(store, 'mom'), now)
@@ -397,7 +440,12 @@ test('Назначение фильтрует предупреждение, ос
   store.mutate(one, 'new', 'add', { ml: 100 }, clock)
   clock += 180 * minute
   await worker.flush()
-  assert.deepEqual(hits.slice(4), [one, two])
+  assert.deepEqual(hits.slice(4), [two])
+  changeSettings(store, { resetAssignee: true })
+  store.mutate(two, 'resetOnFeed', 'add', { ml: 120 }, clock)
+  clock += 180 * minute
+  await worker.flush()
+  assert.deepEqual(hits.slice(5), [one, two])
 })
 test('Переназначение и отмена после срока не дублируют отправку, личное отключение сохраняется', async (t) => {
   const store = reminders()

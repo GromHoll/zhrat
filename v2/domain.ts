@@ -9,6 +9,7 @@ export const defaults = {
   volumes: [90, 120, 150, 180],
   snooze: 15,
   repeat: false,
+  resetAssignee: false,
 }
 export type Settings = typeof defaults
 export type Role = 'mom' | 'dad'
@@ -63,7 +64,8 @@ export function integer(n: unknown, max = Number.MAX_SAFE_INTEGER): n is number 
   return typeof n === 'number' && Number.isSafeInteger(n) && n > 0 && n <= max
 }
 export function settings(input: Settings): Settings {
-  const { zone, interval, nightMinutes, nightStart, nightEnd, volumes, snooze, repeat } = input
+  const { zone, interval, nightMinutes, nightStart, nightEnd, volumes, snooze, repeat, resetAssignee } =
+    input
   check(
     typeof zone === 'string' && (zone === 'UTC' || Intl.supportedValuesOf('timeZone').includes(zone)),
     'Проверьте часовой пояс.',
@@ -84,8 +86,8 @@ export function settings(input: Settings): Settings {
       new Set(volumes).size === 4,
     'Нужны четыре разных объёма в мл.',
   )
-  check(typeof repeat === 'boolean')
-  return { zone, interval, nightMinutes, nightStart, nightEnd, volumes, snooze, repeat }
+  check(typeof repeat === 'boolean' && typeof resetAssignee === 'boolean')
+  return { zone, interval, nightMinutes, nightStart, nightEnd, volumes, snooze, repeat, resetAssignee }
 }
 const formatters = new Map<string, Intl.DateTimeFormat>()
 export function local(time: number, zone: string) {

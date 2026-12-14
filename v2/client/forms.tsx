@@ -60,6 +60,7 @@ export function SettingsForm({
   const [initial] = useState(state)
   const { family: f, personal: p } = initial
   const [parents, setParents] = useState(f.parents)
+  const [resetAssignee, setResetAssignee] = useState(f.resetAssignee)
   function choose(role: Role, id: string) {
     const other = state.accounts.find((account) => account.id !== id)
     if (!id || !other) return setParents(null)
@@ -103,6 +104,7 @@ export function SettingsForm({
           const family = {
             version: state.family.version,
             parents,
+            resetAssignee,
             zone: fields.get('zone'),
             interval: Number(fields.get('interval')),
             nightMinutes: Number(fields.get('nightMinutes')),
@@ -151,8 +153,8 @@ export function SettingsForm({
                 </label>
               ))}
               <p class="sub">
-                Выберите один аккаунт, второй подставится автоматически. На главной можно назначить
-                любого родителя на ближайшее кормление. Повторное нажатие снимает выбор.
+                Выберите один аккаунт, второй подставится автоматически. На главной повторное нажатие на
+                выбранного родителя снимает назначение.
               </p>
             </>
           ) : (
@@ -161,6 +163,20 @@ export function SettingsForm({
               родитель должен отправить /start в личном чате с ботом.
             </p>
           )}
+          <h3 id="assigneePreference">Выбор родителя после кормления</h3>
+          <div class="switch" role="group" aria-labelledby="assigneePreference">
+            <button type="button" aria-pressed={!resetAssignee} onClick={() => setResetAssignee(false)}>
+              Сохранять
+            </button>
+            <button type="button" aria-pressed={resetAssignee} onClick={() => setResetAssignee(true)}>
+              Сбрасывать
+            </button>
+          </div>
+          <p class="sub">
+            {resetAssignee
+              ? 'После записи кормления выбор снимется. Напоминания снова получат оба, если они включены.'
+              : 'После записи кормления приложение сохранит текущий выбор, даже если никто не назначен.'}
+          </p>
           <h3>Интервалы кормлений</h3>
           <div class="pair">
             <Minutes label="Днём" name="interval" value={f.interval} />
@@ -235,6 +251,7 @@ export function SettingsForm({
                 state.family.parents.dad +
                 '.'
               : ' Роли не выбраны.'}
+            После кормления выбор родителя {state.family.resetAssignee ? 'сбрасывается' : 'сохраняется'}.
             <button type="button" onClick={() => setAck(version)}>
               Применить мой черновик поверх изменений
             </button>

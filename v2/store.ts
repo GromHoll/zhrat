@@ -94,8 +94,8 @@ export class Store {
     this.db.prepare('INSERT OR REPLACE INTO state VALUES(?,?)').run(key, JSON.stringify(value))
   }
   family(): Family {
-    // Databases created before parent roles have no assignment fields.
-    return Object.assign({}, unassigned, this.read<Family>('family')!)
+    // Older databases may lack parent roles or the reset preference.
+    return Object.assign({}, defaults, unassigned, this.read<Family>('family')!)
   }
   parents(input: unknown) {
     if (input === null) return null
@@ -288,7 +288,8 @@ export class Store {
       const prefs = object(b.personal)
       const user = this.user(uid)
       check(input.version === f.version && prefs.version === user.version, conflict, 409)
-      const values = settings(input as SettingsInput)
+      // Older clients omit the preference when saving unrelated settings.
+      const values = settings({ resetAssignee: f.resetAssignee, ...input } as SettingsInput)
       const parents = input.parents === undefined ? f.parents : this.parents(input.parents)
       const rolesChanged = f.parents?.mom !== parents?.mom || f.parents?.dad !== parents?.dad
       if (rolesChanged) {
@@ -374,7 +375,7 @@ export class Store {
           ' мл'
     }
     const latest = this.latest()
-    if (last?.id !== latest?.id) f.assigned = null
+    if (last?.id !== latest?.id && (!adding || f.resetAssignee)) f.assigned = null
     if (last?.id !== latest?.id || last?.time !== latest?.time) {
       f.manual = null
       f.snoozeUntil = null

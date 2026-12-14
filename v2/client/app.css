@@ -338,6 +338,10 @@
   background: var(--face);
   box-shadow: 0 1px 5px #10291f19;
 }
+#z-app .form .switch button {
+  min-height: 44px;
+  font-size: 14px;
+}
 #z-app .numbers {
   display: flex;
   align-items: baseline;

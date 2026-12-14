@@ -192,10 +192,10 @@ function App() {
     go('entry')
   }
   const state = data && { ...data, now: data.now + Math.max(0, tick - synced.current) }
-  const amount = chosen ?? state?.latest?.ml
+  const guide = state ? nutrition(state) : undefined
+  const amount = chosen ?? guide?.closest[0] ?? state?.latest?.ml
   const today = state ? local(state.now, state.family.zone).slice(0, 10) : ''
   const home = () => go('home')
-  const guide = state ? nutrition(state) : undefined
   function open(target: 'guide' | 'profile' | 'weights') {
     if (page !== 'guide' && page !== 'profile') setOrigin(page)
     go(target === 'weights' && !state?.profile.birth ? 'profile' : target)

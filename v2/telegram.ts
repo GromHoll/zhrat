@@ -105,7 +105,15 @@ export function incoming(store: Store, input: Data, now: number) {
       store.enqueue(key + 'ack', uid, 'callback', now, 0, cb.id)
     } else if (command === '/start') {
       store.put(uid, { ...user, registered: true })
-      text = 'Журнал подключён. Откройте приложение, чтобы записать кормление и настроить напоминания.'
+      store.enqueue(
+        key,
+        uid,
+        'start',
+        now,
+        0,
+        'Журнал подключён. Нажмите «ЖРАТ!» рядом с полем ввода, чтобы открыть приложение.',
+      )
+      return {}
     } else if (command === '/status') {
       const last = store.latest()
       text = last
@@ -168,6 +176,8 @@ export class Delivery {
     }
   }
   message(job: Job) {
+    if (job.kind === 'start')
+      return { chat_id: job.uid, text: job.body, reply_markup: { remove_keyboard: true } }
     const f = this.store.family()
     const user = this.store.user(job.uid)
     const open = { text: 'Открыть журнал', web_app: { url: this.url } }

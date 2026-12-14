@@ -229,7 +229,7 @@ test('Суточная сводка, локальная полночь и сре
   assert.equal(metrics([]).interval, null)
   assert.equal(metrics(rows.slice(0, 1)).interval, null)
 })
-test('Webhook обрабатывается один раз, исключает чужих и группы', () => {
+test('Webhook обрабатывается один раз, /start убирает клавиатуру в разрешённом личном чате', async (t) => {
   const store = fresh()
   const event = {
     update_id: 99,
@@ -250,6 +250,19 @@ test('Webhook обрабатывается один раз, исключает �
     )
   assert.equal(store.user(two).registered, false)
   assert.equal(store.db.prepare('SELECT count(*) n FROM jobs').get().n, 1)
+  incoming(store, { ...event, update_id: 101, message: { ...event.message, text: '/feed' } }, now)
+  const hits = []
+  const worker = new Delivery(store, c.url, async (method, body) => hits.push([method, body]), () => now)
+  t.after(() => {
+    worker.stop()
+    store.db.close()
+  })
+  await worker.flush()
+  assert.equal(hits.length, 2)
+  assert.equal(hits[0][0], 'sendMessage')
+  assert.equal(hits[0][1].chat_id, one)
+  assert.deepEqual(hits[0][1].reply_markup, { remove_keyboard: true })
+  assert.deepEqual(hits[1][1].reply_markup.inline_keyboard[0][0].web_app, { url: c.url })
 })
 function reminders() {
   const store = fresh()

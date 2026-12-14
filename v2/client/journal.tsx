@@ -1,8 +1,18 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
-import { Info } from 'lucide-preact'
+import {
+  Bell,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  Info,
+  Pencil,
+  Plus,
+  Users,
+} from 'lucide-preact'
 import { dailyGuide, type nutrition } from '../nutrition.js'
-import { Bell, ChevronDown, ChevronLeft, ChevronRight, Clock3, Pencil, Plus } from 'lucide-preact'
 import {
   automatic,
   day,
@@ -10,6 +20,7 @@ import {
   local,
   metrics,
   minute,
+  receivesReminder,
   shift,
   type Feeding,
   type Snapshot,
@@ -29,7 +40,62 @@ function dateName(date: string, today: string) {
       ? 'Вчера'
       : date.slice(5).split('-').reverse().join('.')
 }
-export function Timer({ state, change, save }: { state: Snapshot; change: () => void; save: Save }) {
+type TimerProps = {
+  state: Snapshot
+  change: () => void
+  settings: () => void
+  save: Save
+  pending: boolean
+}
+function Assignment({ state, settings, save, pending }: Omit<TimerProps, 'change'>) {
+  const { family: f, accounts } = state
+  const parents = f.parents
+  if (!parents)
+    return (
+      <button class="setupParents" onClick={settings}>
+        <Users /> Настроить роли родителей <ChevronRight />
+      </button>
+    )
+  const recipients = accounts.filter((a) => a.enabled && receivesReminder(f, a.id))
+  const hint =
+    recipients.length === 2
+      ? 'Напоминание обоим'
+      : recipients.length === 1
+        ? 'Напоминание только ' + (recipients[0].id === parents.mom ? 'маме' : 'папе')
+        : f.assigned
+          ? 'У ' +
+            (f.assigned === 'mom' ? 'мамы' : 'папы') +
+            ' выключены напоминания. Никто не получит уведомление.'
+          : 'Напоминания выключены'
+  return (
+    <div class="assignment" role="group" aria-label="Кто кормит в следующий раз">
+      <div class="pair">
+        {(['mom', 'dad'] as const).map((role) => {
+          const selected = f.assigned === role
+          return (
+            <button
+              key={role}
+              disabled={pending}
+              aria-pressed={selected}
+              onClick={() =>
+                save('reminders/assignment', 'PUT', {
+                  role: selected ? null : role,
+                  revision: f.revision,
+                  assignmentVersion: f.assignmentVersion,
+                })
+              }
+            >
+              {selected && <Check aria-hidden="true" />}
+              {role === 'mom' ? 'Кормит мама' : 'Кормит папа'}
+            </button>
+          )
+        })}
+      </div>
+      <p role="status">{hint}</p>
+    </div>
+  )
+}
+export function Timer({ state, change, settings, save, pending }: TimerProps) {
   const { latest: last, now, family: f } = state
   if (!last)
     return (
@@ -80,6 +146,7 @@ export function Timer({ state, change, save }: { state: Snapshot; change: () => 
           </button>
         )
       )}
+      <Assignment state={state} settings={settings} save={save} pending={pending} />
       <div class="row last">
         <b>
           Было в {when(last.time, f.zone, now)} · {last.ml} мл
@@ -186,12 +253,10 @@ export function Summary({
   const max = Math.max(150, guide.each ?? 0, ...visible.map((row) => row.ml)) * 1.07
   const scale = Math.max(summary.total, (guide.daily ?? 0) * 1.14, 1)
   const daily = detail
-    ? days
-        .slice(0, period)
-        .map((d) => ({
-          ...d,
-          target: guide.rule.mode === 'off' ? null : dailyGuide(state.profile, d.date).daily,
-        }))
+    ? days.slice(0, period).map((d) => ({
+        ...d,
+        target: guide.rule.mode === 'off' ? null : dailyGuide(state.profile, d.date).daily,
+      }))
     : []
   const top = Math.max(1, ...daily.map((d) => Math.max(d.total, d.target ?? 0)))
   const recorded = daily.filter((d) => d.count && d.date !== today)

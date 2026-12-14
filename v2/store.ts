@@ -10,6 +10,7 @@ import {
   integer,
   local,
   minute,
+  receivesReminder,
   settings,
   summarize,
 } from './domain.js'
@@ -25,7 +26,8 @@ export type Job = {
   attempts: number
   body: string
 }
-export type User = Personal & { registered: boolean; name: string }
+export type User = Personal & { registered: boolean; name: string; account?: string }
+const unassigned = { parents: null, assigned: null, assignmentVersion: 1 }
 const conflict = 'Данные изменились. Проверьте свежую версию перед сохранением.'
 const columns = 'id,time,ml,author,created,updated,note,version'
 const order = ' ORDER BY time DESC,created DESC,rowid DESC'
@@ -59,6 +61,7 @@ export class Store {
       `)
         this.put('family', {
           ...defaults,
+          ...unassigned,
           version: 1,
           revision: 1,
           generation: 1,
@@ -90,8 +93,24 @@ export class Store {
   put(key: string, value: unknown) {
     this.db.prepare('INSERT OR REPLACE INTO state VALUES(?,?)').run(key, JSON.stringify(value))
   }
-  family() {
-    return this.read<Family>('family')!
+  family(): Family {
+    // Databases created before parent roles have no assignment fields.
+    return Object.assign({}, unassigned, this.read<Family>('family')!)
+  }
+  parents(input: unknown) {
+    if (input === null) return null
+    const { mom, dad } = object(input)
+    check(
+      typeof mom === 'string' &&
+        typeof dad === 'string' &&
+        mom !== dad &&
+        this.ids.includes(mom) &&
+        this.ids.includes(dad) &&
+        this.user(mom).registered &&
+        this.user(dad).registered,
+      'Выберите два разных подключённых аккаунта.',
+    )
+    return { mom, dad }
   }
   user(uid: string): User {
     check(this.ids.includes(uid), 'Нет доступа.', 403)
@@ -105,6 +124,17 @@ export class Store {
         version: 1,
       }
     )
+  }
+  updateAccount(uid: string, name: string) {
+    const user = this.user(uid)
+    if (!name || !user.registered || user.account === name) return
+    this.transaction(() => {
+      this.put(uid, { ...user, account: name })
+      const family = this.family()
+      family.generation++
+      this.put('family', family)
+    })
+    this.changed()
   }
   list(since = 0, limit = -1, until = Number.MAX_SAFE_INTEGER) {
     const rows = this.db
@@ -133,10 +163,17 @@ export class Store {
   }
   snapshot(uid: string, now: number, demo: boolean): Snapshot {
     const family = this.family()
-    const { name, registered, ...personal } = this.user(uid)
+    const { name, registered, account, ...personal } = this.user(uid)
+    const accounts = this.ids.flatMap((id) => {
+      const user = this.user(id)
+      return user.registered
+        ? [{ id, name: user.account || user.name, enabled: user.enabled, self: id === uid }]
+        : []
+    })
     const recent = this.list(now - 32 * day)
     return {
       family,
+      accounts,
       profile: this.profile(),
       personal,
       registered,
@@ -156,7 +193,7 @@ export class Store {
   plan(f: Family, now: number) {
     this.db
       .prepare(
-        "UPDATE jobs SET status='cancelled' WHERE revision>0 AND revision<>? AND status='pending'",
+        "UPDATE jobs SET status='cancelled' WHERE revision>0 AND revision<>? AND status IN ('pending','paused')",
       )
       .run(f.revision)
     const last = this.latest()
@@ -165,7 +202,12 @@ export class Store {
     for (const uid of this.ids) {
       const user = this.user(uid)
       const prefix = f.revision + '/' + uid + '/'
-      if (!user.enabled || !user.registered) continue
+      // Changing recipients must not resend a reminder already delivered for this deadline.
+      const eligible = user.enabled && user.registered && receivesReminder(f, uid)
+      this.db
+        .prepare('UPDATE jobs SET status=? WHERE revision=? AND uid=? AND status=?')
+        .run(eligible ? 'pending' : 'paused', f.revision, uid, eligible ? 'paused' : 'pending')
+      if (!eligible) continue
       this.enqueue(prefix + 'main', uid, 'main', deadline, f.revision)
       if (!f.snoozeUntil && user.advance && deadline - 15 * minute > now)
         this.enqueue(prefix + 'advance', uid, 'advance', deadline - 15 * minute, f.revision)
@@ -223,12 +265,37 @@ export class Store {
       return { version: profile.version }
     }
     const last = this.latest()
+    if (action === 'assign') {
+      check(
+        last && b.revision === f.revision && b.assignmentVersion === f.assignmentVersion,
+        conflict,
+        409,
+      )
+      const role = b.role
+      check(role === null || role === 'mom' || role === 'dad')
+      check(
+        role === null || (f.parents && this.user(f.parents[role]).registered),
+        'Укажите родителей в настройках.',
+      )
+      if (f.assigned !== role) {
+        f.assigned = role
+        f.assignmentVersion++
+      }
+      return {}
+    }
     if (action === 'settings') {
       const input = object(b.family)
       const prefs = object(b.personal)
       const user = this.user(uid)
       check(input.version === f.version && prefs.version === user.version, conflict, 409)
       const values = settings(input as SettingsInput)
+      const parents = input.parents === undefined ? f.parents : this.parents(input.parents)
+      const rolesChanged = f.parents?.mom !== parents?.mom || f.parents?.dad !== parents?.dad
+      if (rolesChanged) {
+        f.parents = parents
+        if (!parents) f.assigned = null
+        f.assignmentVersion++
+      }
       const old = last && due(last.time, f)
       const { enabled, partner, advance } = prefs
       check(typeof enabled === 'boolean' && typeof partner === 'boolean' && typeof advance === 'boolean')
@@ -236,7 +303,7 @@ export class Store {
         Object.assign(user, { enabled, partner, advance, version: user.version + 1 })
         this.put(uid, user)
       }
-      if (JSON.stringify(settings(f)) !== JSON.stringify(values))
+      if (rolesChanged || JSON.stringify(settings(f)) !== JSON.stringify(values))
         Object.assign(f, values, { version: f.version + 1 })
       if (last && old !== due(last.time, f)) {
         f.revision++
@@ -307,6 +374,7 @@ export class Store {
           ' мл'
     }
     const latest = this.latest()
+    if (last?.id !== latest?.id) f.assigned = null
     if (last?.id !== latest?.id || last?.time !== latest?.time) {
       f.manual = null
       f.snoozeUntil = null

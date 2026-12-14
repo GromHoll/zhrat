@@ -33,9 +33,9 @@ const c = {
 const now = Date.parse('2026-03-10T09:00:00Z')
 const [one, two] = c.ids
 const fresh = () => new Store(':memory:', c.ids)
-function signed(id, at = now) {
+function signed(id, at = now, account = {}) {
   const fields = new URLSearchParams({
-    user: JSON.stringify({ id: Number(id) }),
+    user: JSON.stringify({ id: Number(id), ...account }),
     auth_date: String(at / 1000),
     query_id: 'test',
   })
@@ -48,7 +48,7 @@ function signed(id, at = now) {
   return fields.toString()
 }
 test('Проверка Telegram, поддельное и просроченное открытие, чужой ID', () => {
-  assert.equal(identify(signed(one), c, now), one)
+  assert.equal(identify(signed(one), c, now).uid, one)
   for (const input of [
     signed(one).replace('test', 'other'),
     signed(one, now - 6 * minute),
@@ -89,18 +89,22 @@ test('Два сеанса через HTTP, повтор после потери 
     store.db.close()
   })
   const headers = { 'x-zhrat': '1', origin: c.url }
-  async function session(id) {
+  async function session(id, account) {
     const res = await app.inject({
       method: 'POST',
       url: '/api/session',
-      payload: { initData: signed(id) },
+      payload: { initData: signed(id, now, account) },
       headers,
     })
     assert.equal(res.statusCode, 200)
     return { ...headers, cookie: res.headers['set-cookie'].split(';')[0] }
   }
-  const a = await session(one),
+  store.put(one, { ...store.user(one), registered: true })
+  const a = await session(one, { first_name: 'Тест', username: 'test_parent' }),
     b = await session(two)
+  assert.deepEqual((await app.inject({ url: '/api/status', headers: b })).json().accounts, [
+    { id: one, name: 'Тест @test_parent', self: false, enabled: true },
+  ])
   for (const url of ['/api/status', '/api/feedings', '/api/export.csv', '/api/events'])
     assert.equal((await app.inject({ url })).statusCode, 401)
   const create = {
@@ -233,11 +237,16 @@ test('Webhook обрабатывается один раз, /start убирае�
   const store = fresh()
   const event = {
     update_id: 99,
-    message: { text: '/start', from: { id: 101 }, chat: { id: 101, type: 'private' } },
+    message: {
+      text: '/start',
+      from: { id: 101, first_name: 'Ира', last_name: 'Тестова' },
+      chat: { id: 101, type: 'private' },
+    },
   }
   incoming(store, event, now)
   incoming(store, event, now)
   assert.equal(store.user(one).registered, true)
+  assert.equal(store.snapshot(one, now, false).accounts[0].name, 'Ира Тестова')
   assert.equal(store.db.prepare('SELECT count(*) n FROM jobs').get().n, 1)
   for (const [id, type] of [
     [202, 'group'],
@@ -252,7 +261,12 @@ test('Webhook обрабатывается один раз, /start убирае�
   assert.equal(store.db.prepare('SELECT count(*) n FROM jobs').get().n, 1)
   incoming(store, { ...event, update_id: 101, message: { ...event.message, text: '/feed' } }, now)
   const hits = []
-  const worker = new Delivery(store, c.url, async (method, body) => hits.push([method, body]), () => now)
+  const worker = new Delivery(
+    store,
+    c.url,
+    async (method, body) => hits.push([method, body]),
+    () => now,
+  )
   t.after(() => {
     worker.stop()
     store.db.close()
@@ -271,6 +285,178 @@ function reminders() {
   store.mutate(one, 'entry', 'add', { ml: 120 }, now)
   return store
 }
+function roles(store, parents = { mom: two, dad: one }) {
+  const { family, personal } = store.snapshot(one, now, true)
+  store.mutate(one, randomUUID(), 'settings', { family: { ...family, parents }, personal }, now)
+}
+function assignment(store, role) {
+  const { revision, assignmentVersion } = store.family()
+  return { role, revision, assignmentVersion }
+}
+test('Роли доступны только для двух разных подключённых аккаунтов и необязательны для старой базы', () => {
+  const store = fresh()
+  const { parents, assigned, assignmentVersion, ...legacy } = store.family()
+  store.put('family', legacy)
+  assert.equal(store.family().assigned, null)
+  store.put(one, { ...store.user(one), registered: true })
+  assert.throws(() => roles(store))
+  store.put(two, { ...store.user(two), registered: true })
+  for (const mom of [one, '303', 202, null]) assert.throws(() => roles(store, { mom, dad: one }))
+  assert.throws(() => store.mutate(one, 'assign', 'assign', assignment(store, 'dad'), now))
+  roles(store)
+  assert.deepEqual(store.family().parents, { mom: two, dad: one })
+  store.db.close()
+})
+test('Два сеанса назначают партнёра, снимают выбор и видят конфликт устаревшего экрана', async (t) => {
+  const store = reminders()
+  const app = await makeApp(config(true), store, () => now)
+  t.after(async () => {
+    await app.close()
+    store.db.close()
+  })
+  async function session(query) {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/session' + query,
+      payload: {},
+      headers: { 'x-zhrat': '1' },
+    })
+    return { 'x-zhrat': '1', cookie: res.headers['set-cookie'].split(';')[0] }
+  }
+  const a = await session('')
+  const b = await session('?second=1')
+  const assign = (headers, payload, key = randomUUID()) =>
+    app.inject({
+      method: 'PUT',
+      url: '/api/reminders/assignment' + (headers === b ? '?second=1' : ''),
+      headers: { ...headers, 'idempotency-key': key },
+      payload,
+    })
+  assert.equal((await assign(a, assignment(store, 'dad'))).statusCode, 400)
+  roles(store)
+  assert.equal((await assign(b, assignment(store, 'unknown'))).statusCode, 400)
+  const payload = assignment(store, 'mom')
+  const key = randomUUID()
+  assert.equal((await assign(a, payload, key)).statusCode, 200)
+  assert.equal((await assign(b, { ...payload, role: 'dad' })).statusCode, 409)
+  const snapshot = (await app.inject({ url: '/api/status?second=1', headers: b })).json()
+  assert.equal(snapshot.family.assigned, 'mom')
+  assert.equal(snapshot.accounts.find((account) => account.self).id, two)
+  assert.equal((await assign(b, assignment(store, null))).statusCode, 200)
+  assert.equal((await assign(a, payload, key)).json().state.family.assigned, null)
+})
+test('Перенос и правки сохраняют выбор, смена последней записи сбрасывает его', () => {
+  const store = reminders()
+  roles(store)
+  store.mutate(one, 'assign', 'assign', assignment(store, 'mom'), now)
+  store.mutate(
+    two,
+    'move',
+    'next',
+    { revision: store.family().revision, zone: defaults.zone, local: '2026-03-10 15:20' },
+    now,
+  )
+  store.mutate(one, 'old', 'add', { ml: 90, local: '2026-03-09 22:30', zone: defaults.zone }, now)
+  const { id, version } = store.latest()
+  store.mutate(one, 'edit', 'edit', { id, version, ml: 150 }, now)
+  assert.equal(store.family().assigned, 'mom')
+  const stale = assignment(store, 'dad')
+  store.mutate(one, 'feed', 'add', { ml: 120 }, now + minute)
+  assert.equal(store.family().assigned, null)
+  assert.throws(() => store.mutate(two, 'stale', 'assign', stale, now + minute))
+  store.mutate(one, 'again', 'assign', assignment(store, 'dad'), now + minute)
+  store.mutate(two, 'delete', 'delete', store.latest(), now + minute)
+  assert.equal(store.family().assigned, null)
+  store.db.close()
+})
+test('Назначение фильтрует предупреждение, основное, повтор и отсрочку, затем снова получают оба', async (t) => {
+  const store = reminders()
+  roles(store)
+  store.mutate(one, 'assign', 'assign', assignment(store, 'mom'), now)
+  let clock = now
+  const hits = []
+  const worker = new Delivery(
+    store,
+    c.url,
+    async (_, body) => hits.push(body.chat_id),
+    () => clock,
+  )
+  t.after(() => {
+    worker.stop()
+    store.db.close()
+  })
+  for (const offset of [165, 180, 240]) {
+    clock = now + offset * minute
+    await worker.flush()
+  }
+  assert.deepEqual(hits, [two, two, two])
+  store.mutate(two, 'later', 'snooze', { revision: store.family().revision }, clock)
+  clock += 15 * minute
+  await worker.flush()
+  assert.deepEqual(hits, [two, two, two, two])
+  store.mutate(one, 'new', 'add', { ml: 100 }, clock)
+  clock += 180 * minute
+  await worker.flush()
+  assert.deepEqual(hits.slice(4), [one, two])
+})
+test('Переназначение и отмена после срока не дублируют отправку, личное отключение сохраняется', async (t) => {
+  const store = reminders()
+  roles(store)
+  const clock = now + 180 * minute
+  const hits = []
+  const worker = new Delivery(
+    store,
+    c.url,
+    async (_, body) => hits.push(body.chat_id),
+    () => clock,
+  )
+  t.after(() => {
+    worker.stop()
+    store.db.close()
+  })
+  store.mutate(two, 'choose', 'assign', assignment(store, 'dad'), now)
+  const { family, personal } = store.snapshot(one, now, true)
+  store.mutate(one, 'mute', 'settings', { family, personal: { ...personal, enabled: false } }, now)
+  await worker.flush()
+  assert.deepEqual(hits, [])
+  store.mutate(one, 'switch', 'assign', assignment(store, 'mom'), clock)
+  await worker.flush()
+  store.mutate(one, 'clear', 'assign', assignment(store, null), clock)
+  await worker.flush()
+  assert.deepEqual(hits, [two])
+})
+test('Смена аккаунтов во время отправки сохраняет роль и перенаправляет напоминание после 429', async (t) => {
+  const store = reminders()
+  roles(store)
+  store.mutate(one, 'assign', 'assign', assignment(store, 'mom'), now)
+  let clock = now + 180 * minute
+  const hits = []
+  const worker = new Delivery(
+    store,
+    c.url,
+    async (_, body) => {
+      hits.push(body.chat_id)
+      if (hits.length === 1) {
+        roles(store, { mom: one, dad: two })
+        throw new TelegramError(429, 30)
+      }
+    },
+    () => clock,
+  )
+  t.after(() => {
+    worker.stop()
+    store.db.close()
+  })
+  await worker.flush()
+  clock += minute
+  await worker.flush()
+  assert.equal(store.family().assigned, 'mom')
+  assert.deepEqual(hits, [two, one])
+  roles(store, null)
+  assert.equal(store.family().assigned, null)
+  await worker.flush()
+  assert.deepEqual(hits, [two, one, two])
+})
 test('Предварительное, 429, независимая доставка, повтор и отсрочка', async () => {
   const store = reminders()
   let clock = now + 165 * minute

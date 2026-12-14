@@ -52,6 +52,13 @@ export function equal(a: string, b: string) {
     second = Buffer.from(b)
   return first.length === second.length && timingSafeEqual(first, second)
 }
+export type TelegramUser = { id: number; first_name?: string; last_name?: string; username?: string }
+export function accountName(user: TelegramUser) {
+  return [user.first_name, user.last_name, user.username && '@' + user.username]
+    .filter((part) => typeof part === 'string' && part.trim())
+    .join(' ')
+    .trim()
+}
 export function identify(input: unknown, c: Config, now: number) {
   const denied = 'Откройте приложение заново из меню бота.'
   check(typeof input === 'string' && input.length <= 8192, denied, 401)
@@ -65,12 +72,16 @@ export function identify(input: unknown, c: Config, now: number) {
   check(equal(hash, createHmac('sha256', key).update(message).digest('hex')), denied, 401)
   const age = now - Number(data.get('auth_date')) * 1000
   check(age >= -30000 && age <= 5 * minute, denied, 401)
-  let id
+  let user: TelegramUser | undefined
   try {
-    id = JSON.parse(data.get('user') ?? '{}').id
+    user = JSON.parse(data.get('user') ?? '{}')
   } catch {}
-  check(integer(id) && c.ids.includes(String(id)), 'Нет доступа к семейному журналу.', 403)
-  return String(id)
+  check(
+    user && integer(user.id) && c.ids.includes(String(user.id)),
+    'Нет доступа к семейному журналу.',
+    403,
+  )
+  return { uid: String(user.id), name: accountName(user) }
 }
 export function sign(value: string, c: Config) {
   return value + '.' + createHmac('sha256', c.secret).update(value).digest('base64url')

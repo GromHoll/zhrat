@@ -162,10 +162,45 @@
   width: 16px;
   height: 16px;
 }
+#z-app .assignment,
+#z-app button.setupParents {
+  margin-top: 15px;
+}
+#z-app .assignment button,
+#z-app button.setupParents {
+  color: #e0f6eb;
+  background: #ffffff0d;
+  border: 1px solid #ffffff42;
+  border-radius: 13px;
+  font-size: clamp(13px, 3.7cqw, 15px);
+  font-weight: 600;
+  gap: 4px;
+}
+#z-app button.setupParents {
+  width: 100%;
+  gap: 8px;
+}
+#z-app .assignment button[aria-pressed='true'] {
+  color: #123d34;
+  border-color: var(--gold);
+  background: var(--gold);
+}
+#z-app .assignment svg,
+#z-app .setupParents svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.5;
+}
+#z-app .assignment p {
+  margin-top: 6px;
+  text-align: center;
+  font-size: 13px;
+  color: #d4ede2;
+}
 #z-app .last {
   border-top: 1px solid #ffffff32;
-  margin-top: 16px;
-  padding-top: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
   font-size: 13px;
   flex-wrap: wrap;
   gap: 3px 6px;
@@ -397,6 +432,10 @@
   font-size: 14px;
   gap: 6px;
   font-weight: 550;
+}
+#z-app .parentRole {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 #z-app input,
 #z-app select {

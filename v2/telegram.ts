@@ -1,5 +1,5 @@
-import { due, local, minute, Problem } from './domain.js'
-import type { Config } from './auth.js'
+import { check, due, local, minute, Problem, receivesReminder } from './domain.js'
+import { accountName, type Config, type TelegramUser } from './auth.js'
 import type { Data, Job, Store } from './store.js'
 
 export class TelegramError extends Error {
@@ -68,7 +68,7 @@ export async function setup(c: Config) {
     ],
   })
 }
-type Message = { chat?: { id: number; type: string }; from?: { id: number }; text?: string }
+type Message = { chat?: { id: number; type: string }; from?: TelegramUser; text?: string }
 type Update = {
   update_id: number
   message?: Message
@@ -96,15 +96,16 @@ export function incoming(store: Store, input: Data, now: number) {
     if (cb) {
       if (!/^snooze:\d+$/.test(cb.data)) return {}
       try {
+        check(receivesReminder(f, uid), 'Напоминание уже неактуально.', 409)
         store.snooze(f, Number(cb.data.split(':')[1]), now)
-        text = 'Напоминание отложено для обоих до ' + local(f.snoozeUntil!, f.zone) + '.'
+        text = 'Напоминание отложено до ' + local(f.snoozeUntil!, f.zone) + '.'
       } catch (error) {
         if (!(error instanceof Problem)) throw error
         text = error.message
       }
       store.enqueue(key + 'ack', uid, 'callback', now, 0, cb.id)
     } else if (command === '/start') {
-      store.put(uid, { ...user, registered: true })
+      store.put(uid, { ...user, registered: true, account: accountName(msg.from!) || user.account })
       store.enqueue(
         key,
         uid,
@@ -126,6 +127,7 @@ export function incoming(store: Store, input: Data, now: number) {
           '.'
         : 'В журнале ещё нет кормлений.'
       if (f.snoozeUntil) text += ' Напоминание отложено до ' + local(f.snoozeUntil, f.zone) + '.'
+      if (f.assigned) text += f.assigned === 'mom' ? ' Кормит мама.' : ' Кормит папа.'
     } else if (command === '/feed') text = 'Записать кормление в общий журнал'
     store.enqueue(key, uid, 'message', now, 0, text)
     return {}
@@ -192,7 +194,14 @@ export class Delivery {
     }
     if (job.revision) {
       const last = this.store.latest()
-      if (!last || job.revision !== f.revision || !user.enabled || !user.registered) return
+      if (
+        !last ||
+        job.revision !== f.revision ||
+        !user.enabled ||
+        !user.registered ||
+        !receivesReminder(f, job.uid)
+      )
+        return
       const target = due(last.time, f)
       if (job.kind === 'advance' && (!user.advance || this.now() >= target)) return
       if (job.kind === 'repeat' && !f.repeat) return
@@ -227,6 +236,8 @@ export class Delivery {
           this.now() + Math.max(error.delay, 1) * 1000,
           job.id,
         )
+        // The recipient may have changed while Telegram was processing this attempt.
+        if (job.revision) this.store.plan(this.store.family(), this.now())
       } else {
         const definite = error instanceof TelegramError && error.code < 500
         db.prepare('UPDATE jobs SET status=? WHERE id=?').run(definite ? 'failed' : 'uncertain', job.id)

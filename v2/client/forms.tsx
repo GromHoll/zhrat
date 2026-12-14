@@ -1,6 +1,16 @@
 import { useState } from 'preact/hooks'
 import { Users, Scale, Baby, ChevronRight } from 'lucide-preact'
-import { automatic, due, instant, local, minute, shift, type Feeding, type Snapshot } from '../domain.js'
+import {
+  automatic,
+  due,
+  instant,
+  local,
+  minute,
+  shift,
+  type Feeding,
+  type Role,
+  type Snapshot,
+} from '../domain.js'
 import { url } from './network.js'
 
 export type Save = (path: string, method: string, body: unknown) => void
@@ -49,6 +59,12 @@ export function SettingsForm({
 }: Props & { profile: () => void; weights: () => void }) {
   const [initial] = useState(state)
   const { family: f, personal: p } = initial
+  const [parents, setParents] = useState(f.parents)
+  function choose(role: Role, id: string) {
+    const other = state.accounts.find((account) => account.id !== id)
+    if (!id || !other) return setParents(null)
+    setParents(role === 'mom' ? { mom: id, dad: other.id } : { mom: other.id, dad: id })
+  }
   const conflict = f.version !== state.family.version || p.version !== state.personal.version
   const [ack, setAck] = useState('')
   const version = state.family.version + '/' + state.personal.version
@@ -86,6 +102,7 @@ export function SettingsForm({
           const fields = new FormData(event.currentTarget)
           const family = {
             version: state.family.version,
+            parents,
             zone: fields.get('zone'),
             interval: Number(fields.get('interval')),
             nightMinutes: Number(fields.get('nightMinutes')),
@@ -109,6 +126,41 @@ export function SettingsForm({
             <Users />
             Общие для обоих родителей
           </div>
+          <h3>Родители</h3>
+          {state.accounts.length === 2 ? (
+            <>
+              {(['mom', 'dad'] as const).map((role) => (
+                <label class="parentRole" key={role}>
+                  <span class="row">
+                    {role === 'mom' ? 'Мама' : 'Папа'}
+                    {parents && <small>Telegram ID {parents[role]}</small>}
+                  </span>
+                  <select
+                    aria-label={role === 'mom' ? 'Мама' : 'Папа'}
+                    value={parents?.[role] ?? ''}
+                    onChange={(e) => choose(role, e.currentTarget.value)}
+                  >
+                    <option value="">Не выбрано</option>
+                    {state.accounts.map((account) => (
+                      <option key={account.id} value={account.id}>
+                        {account.self ? 'Вы · ' : ''}
+                        {account.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              <p class="sub">
+                Выберите один аккаунт, второй подставится автоматически. На главной можно назначить
+                любого родителя на ближайшее кормление. Повторное нажатие снимает выбор.
+              </p>
+            </>
+          ) : (
+            <p class="sub">
+              Подключено аккаунтов Telegram — {state.accounts.length} из 2. Для выбора ролей каждый
+              родитель должен отправить /start в личном чате с ботом.
+            </p>
+          )}
           <h3>Интервалы кормлений</h3>
           <div class="pair">
             <Minutes label="Днём" name="interval" value={f.interval} />
@@ -176,6 +228,13 @@ export function SettingsForm({
             ночь {state.family.nightStart}–{state.family.nightEnd}, объёмы{' '}
             {state.family.volumes.join(', ')} мл, {state.family.zone}, отсрочка {state.family.snooze}{' '}
             мин, повтор {state.family.repeat ? 'включён' : 'выключен'}.
+            {state.family.parents
+              ? ' Мама — ID ' +
+                state.family.parents.mom +
+                ', папа — ID ' +
+                state.family.parents.dad +
+                '.'
+              : ' Роли не выбраны.'}
             <button type="button" onClick={() => setAck(version)}>
               Применить мой черновик поверх изменений
             </button>

@@ -11,7 +11,13 @@ export const defaults = {
   repeat: false,
 }
 export type Settings = typeof defaults
+export type Role = 'mom' | 'dad'
+export type Parents = Record<Role, string>
+export type Account = { id: string; name: string; enabled: boolean; self: boolean }
 export type Family = Settings & {
+  parents: Parents | null
+  assigned: Role | null
+  assignmentVersion: number
   version: number
   revision: number
   manual: number | null
@@ -30,6 +36,7 @@ export type Feeding = {
   version: number
 }
 export type Snapshot = {
+  accounts: Account[]
   profile: import('./nutrition.js').Profile
   family: Family
   personal: Personal
@@ -123,6 +130,9 @@ export function automatic(time: number, s: Settings) {
 }
 export function due(time: number, s: Family) {
   return s.manual ?? automatic(time, s)
+}
+export function receivesReminder(f: Family, uid: string) {
+  return !f.assigned || f.parents?.[f.assigned] === uid
 }
 export function metrics(rows: Feeding[]) {
   const count = rows.length

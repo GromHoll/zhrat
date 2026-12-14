@@ -134,6 +134,7 @@ function App() {
     try {
       const { state, outcome } = await send(write)
       receive(state)
+      if (write.path === 'reminders/assignment') return
       const created = write.path === 'feedings' && write.method === 'POST'
       setUndo(created ? outcome : undefined)
       if (write.path === 'weights') {
@@ -273,7 +274,13 @@ function App() {
           <>
             {page === 'home' && (
               <>
-                <Timer state={state} change={() => go('next')} save={save} />
+                <Timer
+                  state={state}
+                  change={() => go('next')}
+                  settings={() => go('settings')}
+                  save={save}
+                  pending={posting || !!retry}
+                />
                 {notice && (
                   <div class="row success" role="status">
                     {notice}

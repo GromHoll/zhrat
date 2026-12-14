@@ -27,7 +27,13 @@ if (c.demo) {
     ].map(([ago, grams]) => ({ date: shift(today, -ago), grams })),
   } satisfies Profile)
   for (let i = 0; i < 2; i++)
-    store.put(c.ids[i], { ...store.user(c.ids[i]), registered: true, name: i ? 'Папа' : 'Мама' })
+    store.put(c.ids[i], {
+      ...store.user(c.ids[i]),
+      registered: true,
+      name: i ? 'Папа' : 'Мама',
+      account: i ? 'Иван @demo_ivan' : 'Анна @demo_anna',
+    })
+  store.put('family', { ...store.family(), parents: { mom: c.ids[0], dad: c.ids[1] } })
   const amounts = [120, 90, 120, 150, 90, 120, 180, 120, 90, 120, 150]
   for (let i = 239; i >= 0; i--) {
     store.mutate(

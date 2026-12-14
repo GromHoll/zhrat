@@ -85,9 +85,10 @@ export async function makeApp(c: Config, store: Store, now = Date.now) {
     c.demo ? (/[?&]second=1$/.test(url) ? 'demoSecond' : 'demo') : '__Host-zhrat'
   app.post('/api/session', async (req, reply) => {
     const data = object(req.body)
-    const uid = c.demo
-      ? c.ids[cookie(req.url) === 'demoSecond' ? 1 : 0]
+    const { uid, name } = c.demo
+      ? { uid: c.ids[cookie(req.url) === 'demoSecond' ? 1 : 0], name: '' }
       : identify(data.initData, c, now())
+    store.updateAccount(uid, name)
     const session = sign(uid + '.' + (now() + 60 * minute), c)
     reply.header(
       'Set-Cookie',
@@ -157,6 +158,7 @@ export async function makeApp(c: Config, store: Store, now = Date.now) {
         ['PUT', '/weights', 'weigh'],
         ['DELETE', '/weights', 'removeWeight'],
         ['PUT', '/reminders/next', 'next'],
+        ['PUT', '/reminders/assignment', 'assign'],
         ['DELETE', '/reminders/next', 'reset'],
         ['POST', '/reminders/snooze', 'snooze'],
       ] as const

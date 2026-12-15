@@ -7,13 +7,17 @@ import { login, request, send, url, second, ApiError, type Write } from './netwo
 import { EntryForm, NextForm, SettingsForm, type Save } from './forms.js'
 import { History, Quick, Summary, Timer, type Edit } from './journal.js'
 import { Guide, ProfileForm, Weights, WeightChart } from './profile.js'
+import { WeekCard, WeekReader } from './development.js'
+import { currentWeek } from '../development.js'
 import { nutrition } from '../nutrition.js'
 import './app.css'
 import './nutrition.css'
 import './date-time.css'
+import './development.css'
 
 type Page =
   'home' | 'history' | 'stats' | 'settings' | 'next' | 'entry' | 'guide' | 'profile' | 'weights'
+  | 'development'
 const tabs = [
   ['home', 'Главная', House],
   ['history', 'История', HistoryIcon],
@@ -202,6 +206,8 @@ function App() {
   const guide = state ? nutrition(state) : undefined
   const amount = chosen ?? guide?.closest[0] ?? state?.latest?.ml
   const today = state ? local(state.now, state.family.zone).slice(0, 10) : ''
+  const birth = state?.profile.birth ?? ''
+  const current = currentWeek(birth, today)
   const home = () => go('home')
   function open(target: 'guide' | 'profile' | 'weights') {
     if (page !== 'guide' && page !== 'profile') setOrigin(page)
@@ -311,7 +317,17 @@ function App() {
                   select={setChosen}
                   pending={posting}
                 />
+                <WeekCard current={current} birth={birth} open={() => go('development')} />
               </>
+            )}
+            {page === 'development' && (
+              <WeekReader
+                key={birth}
+                current={current}
+                birth={birth}
+                back={home}
+                profile={() => open('profile')}
+              />
             )}
             {page === 'stats' && (
               <Summary state={state} {...summaryProps} detail>

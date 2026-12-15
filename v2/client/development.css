@@ -1,0 +1,163 @@
+#z-app .weekBanner,
+#z-app [data-tone='green'] {
+  --tint: var(--mint);
+  --accent: var(--green);
+}
+#z-app [data-tone='yellow'] {
+  --tint: light-dark(#fff0bb, #50411c);
+  --accent: light-dark(#805100, #ffe08a);
+}
+#z-app [data-tone='red'] {
+  --tint: light-dark(#ffe0dc, #562f34);
+  --accent: light-dark(#a32c32, #ffb6ae);
+}
+#z-app .weekBanner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--tint);
+  color: var(--accent);
+  text-align: left;
+}
+#z-app .weekBadge {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  transform: rotate(-9deg);
+  border-radius: 50%;
+  background: var(--face);
+}
+#z-app .weekBadge svg:first-child {
+  width: 24px;
+  height: 24px;
+}
+#z-app .weekBadge svg:last-child {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  width: 16px;
+  height: 16px;
+  fill: var(--gold);
+}
+#z-app .weekCaption {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+#z-app .weekCaption b,
+#z-app .weekCaption h2 {
+  color: var(--ink);
+  padding: 0;
+  line-height: 1.18;
+}
+#z-app .weekCaption b {
+  font-size: 17px;
+}
+#z-app .weekPager {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  gap: 6px;
+}
+#z-app .weekPager button {
+  background: var(--face);
+  color: var(--green);
+  border-radius: 50%;
+}
+#z-app .weekPager label {
+  position: relative;
+  text-align: center;
+  gap: 1px;
+  font-weight: 400;
+  min-height: 48px;
+}
+#z-app .weekPager label span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 19px;
+  gap: 4px;
+}
+#z-app .weekPager select {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+#z-app .weekPager label:focus-within {
+  outline: 2px solid var(--green);
+  border-radius: 10px;
+}
+#z-app .weekIntro {
+  padding-inline: 5px;
+}
+#z-app .weekFact {
+  border: 1px solid var(--edge);
+  line-height: 1.48;
+  display: grid;
+  gap: 8px;
+}
+#z-app .weekFact h3 {
+  font-size: 18px;
+}
+#z-app .weekFact p + p {
+  border-top: 1px solid var(--edge);
+  padding-top: 10px;
+}
+#z-app .weekFact b {
+  display: block;
+  font-size: 13px;
+  color: var(--green);
+  margin-bottom: 3px;
+}
+#z-app .weekArticle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  font-weight: 600;
+}
+#z-app .weekArticle span {
+  flex: 1;
+}
+#z-app .weekArticle small {
+  display: block;
+  font-weight: 400;
+}
+#z-app .weekSources {
+  padding: 0 6px;
+  font-size: 14px;
+}
+#z-app .weekSources summary {
+  padding-block: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#z-app .weekSources p {
+  margin-bottom: 8px;
+}
+#z-app .weekSources ul {
+  padding-left: 20px;
+}
+#z-app .weekSources li::marker {
+  color: var(--accent);
+  font-size: 18px;
+}
+#z-app .weekSources a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 8px;
+  min-height: 44px;
+  border-top: 1px solid var(--edge);
+}

@@ -129,6 +129,30 @@ function firstToday(recent: Snapshot['recent'], now: number, zone: string, today
   return recent.findLast((r) => r.time <= now && local(r.time, zone).startsWith(today))
 }
 
+function todaySlots(start: number, schedule: Schedule, today: string) {
+  const slots: string[] = []
+  let time = start
+  let at = local(time, schedule.zone)
+  while (at.startsWith(today)) {
+    slots.push(at.slice(11))
+    time = automatic(time, schedule)
+    at = local(time, schedule.zone)
+  }
+  return slots
+}
+
+function balancedVolume(volumes: number[], average: number, total: number, target: number) {
+  const sorted = volumes.toSorted((a, b) => a - b)
+  const lower = sorted.findLast((ml) => ml < average)
+  const upper = sorted.find((ml) => ml > average)
+  const distance = (ml: number) => Math.abs(total + ml - target)
+  return (
+    sorted
+      .filter((ml) => ml === lower || ml === average || ml === upper)
+      .sort((a, b) => distance(a) - distance(b) || a - b)[0] ?? null
+  )
+}
+
 export function schedulePreview(
   { recent, now, profile }: Pick<Snapshot, 'recent' | 'now' | 'profile'>,
   schedule: Schedule,
@@ -156,24 +180,29 @@ export function schedulePreview(
 }
 
 export function nutrition({ family, recent, profile, now }: Snapshot) {
-  const today = local(now, family.zone).slice(0, 10)
+  const at = local(now, family.zone)
+  const today = at.slice(0, 10)
   const guide = dailyGuide(profile, today)
-  const slots: string[] = []
-  const first = firstToday(recent, now, family.zone, today)
-  if (guide.daily && first) {
-    for (
-      let time = first.time;
-      local(time, family.zone).startsWith(today);
-      time = automatic(time, family)
-    )
-      slots.push(local(time, family.zone).slice(11))
-  }
+  const recorded = guide.daily
+    ? recent.filter((r) => r.time <= now && local(r.time, family.zone).startsWith(today))
+    : []
+  const first = recorded.at(-1)
+  const slots = first ? todaySlots(first.time, family, today) : []
   // An incomplete day should never turn into a very large suggested bottle.
   const average = guide.daily && slots.length ? guide.daily / slots.length : 0
-  const [hours, minutes] = (slots[0] ?? '00:00').split(':').map(Number)
+  const [hours, minutes] = (slots[0] ?? at.slice(11)).split(':').map(Number)
   const lateStart = hours * 60 + minutes >= Math.max(family.interval, family.nightMinutes)
   const each = lateStart ? null : portion(average)
-  const distances = family.volumes.map((v) => Math.abs(v - average))
-  const closest = each ? family.volumes.filter((_, i) => distances[i] === Math.min(...distances)) : []
-  return { ...guide, slots, each, closest, lateStart }
+  const total = recorded.reduce((sum, row) => sum + row.ml, 0)
+  let suggested: number | null = null
+  if (guide.daily && total < guide.daily && (first ? each !== null : !lateStart)) {
+    const remaining = todaySlots(now, family, today).length
+    const expectedCount = recorded.length + remaining
+    const baseline = first ? average : guide.daily / expectedCount
+    const targetAfterNext = (guide.daily * (recorded.length + 1)) / expectedCount
+    if (portion(baseline) !== null) {
+      suggested = balancedVolume(family.volumes, baseline, total, targetAfterNext)
+    }
+  }
+  return { ...guide, slots, each, suggested, lateStart }
 }

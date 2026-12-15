@@ -204,7 +204,7 @@ function App() {
   }
   const state = data && { ...data, now: data.now + Math.max(0, tick - synced.current) }
   const guide = state ? nutrition(state) : undefined
-  const amount = chosen ?? guide?.closest[0] ?? state?.latest?.ml
+  const amount = chosen ?? guide?.suggested ?? state?.latest?.ml
   const today = state ? local(state.now, state.family.zone).slice(0, 10) : ''
   const birth = state?.profile.birth ?? ''
   const current = currentWeek(birth, today)

@@ -83,10 +83,10 @@ test('Режимы и ограничения авторасчёта, срок в
   const manual = profile({ mode: 'manual', manual: 750, diet: 'mixed', birth: today, grams: undefined })
   assert.equal(dailyGuide(manual, today).daily, 750)
 })
-test('Расчёт из первой записи по местному времени, без компенсации выпитого и переноса напоминания', () => {
+test('Средняя порция считается от первой записи и сохраняется при изменении объёма и напоминания', () => {
   const ref = nutrition(state())
   assert.deepEqual(ref.slots, ['02:45', '06:45', '10:45', '13:45', '16:45', '19:45', '22:45'])
-  assert.deepEqual([ref.daily, ref.each, ref.closest], [840, 120, [120]])
+  assert.deepEqual([ref.daily, ref.each], [840, 120])
   const other = state()
   other.recent[0].ml = 180
   other.family = { ...defaults, manual: time('17:00'), snoozeUntil: time('17:15') }
@@ -103,12 +103,47 @@ test('Расчёт из первой записи по местному врем
     }),
   )
   assert.deepEqual(crossing.slots, ['02:45', '06:45', '09:50', '12:55', '16:00', '19:05', '22:10'])
-  assert.deepEqual(crossing.closest, [110, 130])
 })
+
+test('При 810 из 843 мл на последнее кормление предлагается 90 мл', () => {
+  const recent = [
+    ['00:08', 120], ['04:08', 120], ['08:08', 120], ['11:08', 120],
+    ['14:08', 90], ['17:08', 120], ['20:08', 120],
+  ].reverse().map(([at, ml]) => ({ time: time(at), ml }))
+  const s = state({ now: time('22:35'), profile: profile({ grams: 5058 }), recent })
+  const guide = nutrition(s)
+  assert.deepEqual([guide.daily, guide.each, guide.suggested], [843, 105, 90])
+  for (const ml of [33, 90]) {
+    assert.equal(nutrition({ ...s, recent: [{ time: s.now, ml }, ...recent] }).suggested, null)
+  }
+})
+
+test('Подсказка балансирует готовые объёмы после каждой записи', () => {
+  const recent = [{ time: time('00:00') - 60000, ml: 180 }]
+  const s = state({ family: { ...defaults, nightMinutes: 180 }, profile: profile({ grams: 5058 }), recent })
+  for (const [i, ml] of [120, 90, 120, 90, 120, 90, 120, 90].entries()) {
+    const now = time('00:15') + i * 180 * 60000
+    assert.equal(nutrition({ ...s, now }).suggested, ml)
+    recent.unshift({ time: now, ml })
+  }
+  assert.equal(recent.slice(0, -1).reduce((sum, r) => sum + r.ml, 0), 840)
+})
+
+test('Прогноз от текущего времени исключает следующую полночь, а при равенстве выбирается меньшая кнопка', () => {
+  const recent = [
+    ['00:08', 120], ['04:08', 120], ['08:08', 120], ['11:08', 120], ['14:08', 90], ['17:08', 90],
+  ].reverse().map(([at, ml]) => ({ time: time(at), ml }))
+  const s = state({ profile: profile({ grams: 5058 }), recent })
+  assert.equal(nutrition({ ...s, now: time('20:59') }).suggested, 90)
+  assert.equal(nutrition({ ...s, now: time('21:00') }).suggested, 120)
+  const midnight = time('23:59') + 60000
+  const family = { ...defaults, volumes: [180, 120, 90, 150] }
+  assert.equal(nutrition(state({ family, now: midnight, recent })).suggested, 90)
+})
+
 test('Полночь, пропущенное начало дня и крайние интервалы не дают завышенной порции', () => {
   for (const overrides of [
     { recent: [] },
-    { now: time('23:59') + 60000 },
     { recent: [{ time: time('08:00') }] },
     { family: { ...defaults, nightMinutes: 1440 } },
     { family: { ...defaults, interval: 1, nightMinutes: 1 }, recent: [{ time: time('00:00') }] },
@@ -116,7 +151,7 @@ test('Полночь, пропущенное начало дня и крайни
     const r = nutrition(state(overrides))
     assert.equal(r.daily, 840)
     assert.equal(r.each, null)
-    assert.deepEqual(r.closest, [])
+    assert.equal(r.suggested, null)
   }
 })
 test('Прогноз на неделю продолжает расписание через полночь и округляет только итоговую порцию', () => {

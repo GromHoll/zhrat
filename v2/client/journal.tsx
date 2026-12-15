@@ -172,6 +172,7 @@ export function Quick({
   guide: ReturnType<typeof nutrition>
 }) {
   const volumes = state.family.volumes
+  const suggested = guide.suggested
   return (
     <section class="panel">
       <div class="row">
@@ -186,8 +187,8 @@ export function Quick({
         {volumes.map((ml) => (
           <button
             key={ml}
-            class={guide.closest.includes(ml) ? 'nearest' : ''}
-            aria-label={ml + ' мл' + (guide.closest.includes(ml) ? ', ближе всего к расчёту' : '')}
+            class={suggested === ml ? 'nearest' : ''}
+            aria-label={ml + ' мл' + (suggested === ml ? ', подсказка на сейчас' : '')}
             aria-pressed={amount === ml}
             onClick={() => select(ml)}
           >
@@ -202,10 +203,10 @@ export function Quick({
           {amount && !volumes.includes(amount) ? amount : <Pencil />}
         </button>
       </div>
-      {guide.each && (
+      {suggested !== null && (
         <p class="sub pickHint">
           <i />
-          Ближайший объём к расчёту · {guide.each} мл
+          С учётом выпитого сегодня · {suggested} мл
         </p>
       )}
       <button

@@ -75,6 +75,10 @@ type Update = {
   message?: Message
   callback_query?: { id: string; data: string; from: { id: number }; message: Message }
 }
+const oldKeyboard = /^(Главная|История|Статистика|Настройки|Другой объём|\d+ мл)$/
+const openJournal = 'Нажмите «ЖРАТ!» рядом с полем ввода, чтобы открыть журнал.'
+const keyboardKey = (uid: string) => 'keyboardRemoved/' + uid
+
 export function incoming(store: Store, input: Data, now: number) {
   const update = input as unknown as Update
   const cb = update.callback_query
@@ -88,13 +92,17 @@ export function incoming(store: Store, input: Data, now: number) {
   )
     return
   const command = msg.text?.split(/[ @]/)[0]
-  if (!cb && !['/start', '/help', '/feed', '/status'].includes(command ?? '')) return
+  const oldButton = !cb && oldKeyboard.test(msg.text ?? '')
+  if (!cb && !oldButton && !['/start', '/help', '/feed', '/status'].includes(command ?? '')) return
   const key = 'tg_' + update.update_id
   store.mutate(uid, key, 'telegram', input, now, (f) => {
     const user = store.user(uid)
-    let text =
-      'Откройте журнал, чтобы записать кормление. /status — ближайшее время. /start — подключить напоминания.'
-    if (cb) {
+    let text = openJournal + ' /status — ближайшее время. /start — подключить напоминания.'
+    if (oldButton) {
+      text = 'Старые кнопки отключены. ' + openJournal
+      if (msg.text?.endsWith(' мл') || msg.text === 'Другой объём')
+        text = 'Кормление не записано. ' + openJournal
+    } else if (cb) {
       if (!/^snooze:\d+$/.test(cb.data)) return {}
       try {
         check(receivesReminder(f, uid), 'Напоминание уже неактуально.', 409)
@@ -130,7 +138,7 @@ export function incoming(store: Store, input: Data, now: number) {
       if (f.snoozeUntil) text += ' Напоминание отложено до ' + dateTimeLabel(f.snoozeUntil, f.zone) + '.'
       if (f.assigned) text += f.assigned === 'mom' ? ' Кормит мама.' : ' Кормит папа.'
     } else if (command === '/feed') text = 'Записать кормление в общий журнал'
-    store.enqueue(key, uid, 'message', now, 0, text)
+    store.enqueue(key, uid, !cb && command === '/feed' ? 'message' : 'reply', now, 0, text)
     return {}
   })
 }
@@ -179,7 +187,16 @@ export class Delivery {
     }
   }
   message(job: Job) {
-    if (job.kind === 'start')
+    if (job.kind === 'clearKeyboard') {
+      if (this.store.read(keyboardKey(job.uid))) return
+      return {
+        chat_id: job.uid,
+        text: openJournal,
+        disable_notification: true,
+        reply_markup: { remove_keyboard: true },
+      }
+    }
+    if (job.kind === 'start' || job.kind === 'reply')
       return { chat_id: job.uid, text: job.body, reply_markup: { remove_keyboard: true } }
     const f = this.store.family()
     const user = this.store.user(job.uid)
@@ -249,6 +266,11 @@ export class Delivery {
     }
     this.store.transaction(() => {
       db.prepare("UPDATE jobs SET status='sent',sent=? WHERE id=?").run(this.now(), job.id)
+      // Telegram accepts only one reply_markup. Keep inline actions on reminders and /feed.
+      const cleared = keyboardKey(job.uid)
+      if ('remove_keyboard' in body.reply_markup) this.store.put(cleared, true)
+      else if (job.kind !== 'callback' && !this.store.read(cleared))
+        this.store.enqueue(cleared, job.uid, 'clearKeyboard', this.now() + 1000, 0)
       if (job.kind === 'main') this.store.plan(this.store.family(), this.now())
     })
   }

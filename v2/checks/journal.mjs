@@ -278,13 +278,99 @@ test('Webhook обрабатывается один раз, /start убирае�
   assert.deepEqual(hits[0][1].reply_markup, { remove_keyboard: true })
   assert.deepEqual(hits[1][1].reply_markup.inline_keyboard[0][0].web_app, { url: c.url })
 })
-function reminders() {
+function telegramText(store, uid, text, update_id, at = now) {
+  const id = Number(uid)
+  incoming(store, { update_id, message: { text, from: { id }, chat: { id, type: 'private' } } }, at)
+}
+test('Старые кнопки, /status и /help убирают клавиатуру без регистрации и записи кормления', async (t) => {
   const store = fresh()
-  for (const uid of c.ids) store.put(uid, { ...store.user(uid), registered: true, advance: true })
+  const hits = []
+  const worker = new Delivery(store, c.url, async (_, body) => hits.push(body), () => now)
+  t.after(() => {
+    worker.stop()
+    store.db.close()
+  })
+  const buttons = ['Главная', 'История', 'Статистика', 'Настройки', 'Другой объём', '135 мл']
+  const inputs = [...buttons, '/status', '/help']
+  for (const [i, text] of inputs.entries()) {
+    telegramText(store, two, text, i)
+    telegramText(store, two, text, i)
+  }
+  telegramText(store, two, 'текст с 135 мл', 20)
+  telegramText(store, '303', '135 мл', 21)
+  await worker.flush()
+  assert.equal(hits.length, inputs.length)
+  for (const body of hits) {
+    assert.equal(body.chat_id, two)
+    assert.deepEqual(body.reply_markup, { remove_keyboard: true })
+  }
+  assert.match(hits[5].text, /Кормление не записано/)
+  assert.equal(store.latest(), null)
+  assert.equal(store.user(two).registered, false)
+})
+function reminders({ legacy = false } = {}) {
+  const store = fresh()
+  for (const uid of c.ids) {
+    store.put(uid, { ...store.user(uid), registered: true, advance: true })
+    if (!legacy) store.put('keyboardRemoved/' + uid, true)
+  }
   store.put('family', { ...store.family(), repeat: true })
   store.mutate(one, 'entry', 'add', { ml: 120 }, now)
   return store
 }
+test('Без нового /start клавиатура удаляется один раз на чат, кнопки напоминаний остаются', async (t) => {
+  const store = reminders({ legacy: true })
+  let clock = now + 180 * minute
+  const hits = []
+  const start = () => new Delivery(store, c.url, async (_, body) => hits.push(body), () => clock)
+  let worker = start()
+  t.after(() => {
+    worker.stop()
+    store.db.close()
+  })
+  await worker.flush()
+  assert.equal(hits.length, 2)
+  for (const body of hits) {
+    const buttons = body.reply_markup.inline_keyboard
+    assert.equal(buttons[0][0].web_app.url, c.url)
+    assert.equal(buttons[1][0].callback_data, 'snooze:' + store.family().revision)
+  }
+  worker.stop()
+  clock += 1000
+  worker = start()
+  await worker.flush()
+  assert.deepEqual(hits.slice(2).map((body) => body.chat_id), c.ids)
+  for (const body of hits.slice(2)) {
+    assert.equal(body.disable_notification, true)
+    assert.deepEqual(body.reply_markup, { remove_keyboard: true })
+  }
+  worker.stop()
+  worker = start()
+  clock += 60 * minute
+  await worker.flush()
+  clock += minute
+  await worker.flush()
+  assert.equal(hits.length, 6)
+  for (const body of hits.slice(4)) assert.ok(body.reply_markup.inline_keyboard)
+})
+test('После /feed команда /status отменяет лишнее сообщение об удалении клавиатуры', async (t) => {
+  const store = fresh()
+  let clock = now
+  const hits = []
+  const worker = new Delivery(store, c.url, async (_, body) => hits.push(body), () => clock)
+  t.after(() => {
+    worker.stop()
+    store.db.close()
+  })
+  telegramText(store, one, '/feed', 1)
+  await worker.flush()
+  telegramText(store, one, '/status', 2)
+  clock += minute
+  await worker.flush()
+  assert.equal(hits.length, 2)
+  assert.equal(hits[0].reply_markup.inline_keyboard[0][0].web_app.url, c.url)
+  assert.deepEqual(hits[1].reply_markup, { remove_keyboard: true })
+})
 function changeSettings(store, changes) {
   const { family, personal } = store.snapshot(one, now, true)
   store.mutate(one, randomUUID(), 'settings', { family: { ...family, ...changes }, personal }, now)
